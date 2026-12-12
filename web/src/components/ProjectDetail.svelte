@@ -28,19 +28,22 @@
 </script>
 
 <div class="pdetail">
+  <div class="pin">
   <button class="btn-line back" onclick={() => app.clearSelection()}><Icon name="back" size={16} />All projects</button>
   <div class="dh"><h3>{pr.name}</h3></div>
+  <div class="dsec">
+    <div class="thead"><span>Length by class</span><b>{tot ? fmt((top3 / tot) * 100, 0) : 0}% in the top three</b></div>
+    <div class="sbar">{#each app.palette as c, b}{@const w = tot ? (bins[b] / tot) * 100 : 0}{#if w > 0}<span style="flex:{w} 1 0;background:{c}"></span>{/if}{/each}</div>
+    <div class="snames"><span>Highest</span><span>No impact</span></div>
+  </div>
+  </div>
+  <div class="scroll">
   <div class="chips">
     <span class="chip">{MODE_SHORT[pr.mode] ?? pr.mode}</span>
     {#if pr.county}<span class="chip">{pr.county}</span>{/if}
     {#if pr.phase}<span class="chip">Phase {pr.phase}</span>{/if}
   </div>
   <div class="hero"><b>{pr.miles ? fmt(pr.miles, 1) : '1'}</b><small>{pr.miles ? 'miles of line' : 'point project'}</small></div>
-  <div class="dsec">
-    <div class="thead"><span>Length by class</span><b>{tot ? fmt((top3 / tot) * 100, 0) : 0}% in the top three</b></div>
-    <div class="sbar">{#each app.palette as c, b}{@const w = tot ? (bins[b] / tot) * 100 : 0}{#if w > 0}<span style="flex:{w} 1 0;background:{c}"></span>{/if}{/each}</div>
-    <div class="snames"><span>Highest</span><span>No impact</span></div>
-  </div>
   {#if piece}
     <div class="dsec">
       <div class="thead"><span>Selected piece, {d.seg.kind[piece.i] ? 'point project' : fmt(d.seg.geo[piece.i], 0) + ' ft'}</span><b>{fmt(piece.share * 100, 0)}% of highest</b></div>
@@ -59,4 +62,5 @@
   {/if}
   <div class="dfoot"><button class="btn-line" onclick={() => app.zoomTo(p)}><Icon name="pin" size={16} />Zoom to project</button>
     <button class="btn-line" onclick={() => (app.segTableOpen = true)} data-tip="Every piece of this project with its score in each category"><Icon name="table" size={16} />Segment table</button></div>
+  </div>
 </div>

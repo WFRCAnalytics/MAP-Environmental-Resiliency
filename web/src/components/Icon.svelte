@@ -21,6 +21,7 @@
   import FileText from '@lucide/svelte/icons/file-text';
   import Layers from '@lucide/svelte/icons/layers';
   import Check from '@lucide/svelte/icons/check';
+  import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import Table from '@lucide/svelte/icons/table-2';
   import Copy from '@lucide/svelte/icons/copy';
   import X from '@lucide/svelte/icons/x';
@@ -29,7 +30,7 @@
   const ICONS: Record<string, Component<any>> = {
     chev: ChevronRight, back: ChevronLeft, eye: Eye, 'eye-off': EyeOff, reset: RotateCcw, sun: Sun, moon: Moon, pin: MapPin,
     cursor: MousePointer2, all: LayoutGrid, road: Road, bus: Bus, bike: Bike, search: Search, info: Info,
-    download: Download, image: Image, file: FileText, chart: ChartColumn, layers: Layers, check: Check, table: Table, copy: Copy, x: X,
+    download: Download, image: Image, file: FileText, chart: ChartColumn, layers: Layers, check: Check, table: Table, down: ChevronDown, copy: Copy, x: X,
   };
   let { name, size = 18 }: { name: string; size?: number } = $props();
   const Cmp = $derived(ICONS[name]);

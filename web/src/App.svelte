@@ -21,13 +21,19 @@
   let map: MapView | undefined = $state();
 
   onMount(() => {
-    app.theme = matchMedia('(prefers-color-scheme: dark)').matches && localStorage.getItem('theme') === 'dark' ? 'dark' : (localStorage.getItem('theme') as 'light' | 'dark') ?? 'light';
+    // The theme follows the system setting, live, until the person picks one with the toggle; that choice is then remembered.
+    const media = matchMedia('(prefers-color-scheme: dark)');
+    const chosen = () => { const c = localStorage.getItem('theme-choice'); return c === 'dark' || c === 'light' ? c : null; };
+    app.theme = chosen() ?? (media.matches ? 'dark' : 'light');
+    const onSystem = (e: MediaQueryListEvent) => { if (!chosen()) app.theme = e.matches ? 'dark' : 'light'; };
+    media.addEventListener('change', onSystem);
     const saved = localStorage.getItem('basemap');
     app.basemap = BASEMAPS.some((b) => b.id === saved) ? saved! : app.theme === 'dark' ? 'dark' : 'positron';
     loadData().then((d) => app.init(d)).catch((e) => (error = String(e.message ?? e)));
+    return () => media.removeEventListener('change', onSystem);
   });
 
-  $effect(() => { document.documentElement.dataset.theme = app.theme; localStorage.setItem('theme', app.theme); });
+  $effect(() => { document.documentElement.dataset.theme = app.theme; });
 
   // When the theme is switched, a basemap that has a light/dark twin switches with it; any other stays as chosen.
   // (Only the theme triggers this, so Dark can still be picked in the light theme.)

@@ -18,7 +18,7 @@
   <div class="r">
     <button class="btn-ghost" onclick={() => (app.methodsOpen = true)}><Icon name="info" /><span>Methods</span></button>
     <button class="btn-solid" aria-haspopup="menu" aria-expanded={app.exportOpen} onclick={() => { app.searchOpen = false; app.exportOpen = !app.exportOpen; }}><Icon name="download" /><span>Export</span></button>
-    <button class="btn-ghost icon-btn" aria-label={app.theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'} onclick={() => (app.theme = app.theme === 'dark' ? 'light' : 'dark')}>
+    <button class="btn-ghost icon-btn" aria-label={app.theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'} onclick={() => { app.theme = app.theme === 'dark' ? 'light' : 'dark'; localStorage.setItem('theme-choice', app.theme); }}>
       <Icon name={app.theme === 'dark' ? 'sun' : 'moon'} size={19} />
     </button>
     <!-- the outline GitHub mark Lucide used to ship, as in the Community Profiles app (Lucide no longer has brand icons) -->

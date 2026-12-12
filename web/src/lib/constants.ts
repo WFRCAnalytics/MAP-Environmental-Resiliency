@@ -1,0 +1,41 @@
+export const BIN_NAMES = ['Highest', 'High', 'Medium-high', 'Medium', 'Low', 'No impact'];
+export const BIN_RANGES = ['95% or more of the highest piece score', '85% to 95%', '60% to 85%', '30% to 60%', '1% to 30%', 'Under 1%'];
+/** Class colors: a blue-to-yellow ramp, dark end = highest impact; light theme, dark theme. */
+export const RAMP = {
+  light: ['#081d58', '#225ea8', '#1d91c0', '#6fc7b4', '#d4e27a', '#c9d1cd'],
+  dark: ['#f7fcb9', '#c7e9b4', '#7fcdbb', '#41b6c4', '#2c7fb8', '#3a4f57'],
+} as const;
+/** Color of each category's layers on the map. */
+export const CAT_COL: Record<string, string> = {
+  AF: '#b59a2a', CH: '#b9785a', EJ: '#b9568f', FP: '#3f86c9', GH: '#c75b45',
+  HW: '#5da64f', HM: '#8e62bd', HY: '#2da8b5', OS: '#a39a3c', SS: '#9a7a3c',
+};
+export const MODES: [string, string, string][] = [
+  ['All', 'All', 'all'],
+  ['Highway', 'Roads', 'road'],
+  ['Transit', 'Transit', 'bus'],
+  ['Active Transportation', 'Active', 'bike'],
+];
+export const MODE_SHORT: Record<string, string> = { Highway: 'Road', 'Active Transportation': 'Active', Transit: 'Transit' };
+export const RANK_OPTS = ['Highest', 'High or higher', 'Medium-high or higher', 'Medium or higher'];
+export const FT_PER_MILE = 5280;
+
+export interface Basemap { ugrc?: 'lite' | 'dark'; id: string; name: string; note: string; style?: string; tiles?: string[]; maxzoom?: number; attribution?: string; swatch: string
+  water: string
+  road: string }
+const OFM = 'https://tiles.openfreemap.org/styles/';
+/**
+ * Basemaps that need no key: the OpenFreeMap styles (Positron, Dark, Liberty), UGRC's Lite and Dark vector basemaps (vector, OpenStreetMap data), Esri World Imagery
+ * (satellite, raster) and none (county outlines only). A style URL is loaded as is; its layers go under the project layers.
+ */
+export const BASEMAPS: Basemap[] = [
+  { id: 'positron', name: 'Positron', note: 'Light and quiet', style: OFM + 'positron', swatch: '#e9ecea', water: '#cfd8dc', road: '#ffffff' },
+  { id: 'dark', name: 'Dark', note: 'Dark, low contrast', style: OFM + 'dark', swatch: '#1c2326', water: '#10181b', road: '#3a454a' },
+  { id: 'liberty', name: 'Liberty', note: 'Detailed streets', style: OFM + 'liberty', swatch: '#ece8d8', water: '#a6cbe6', road: '#ffffff' },
+  { id: 'ugrc-lite', name: 'UGRC Lite', note: 'Utah, light (UGRC)', ugrc: 'lite', swatch: '#f2efe9', water: '#aad3df', road: '#ffffff', attribution: 'Basemap © UGRC (Utah AGRC)' },
+  { id: 'ugrc-dark', name: 'UGRC Dark', note: 'Utah, dark (UGRC)', ugrc: 'dark', swatch: '#1b2127', water: '#10161b', road: '#3b4650', attribution: 'Basemap © UGRC (Utah AGRC)' },
+  { id: 'esri-sat', name: 'Satellite', note: 'Esri World Imagery', maxzoom: 19, swatch: '#4b6140', water: '#243a4a', road: '#b9b39a',
+    attribution: 'Imagery © Esri, Maxar, Earthstar Geographics, and the GIS User Community',
+    tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'] },
+  { id: 'none', name: 'None', note: 'County outlines only', swatch: '#f1f5f4', water: '#f1f5f4', road: '#f1f5f4' },
+];

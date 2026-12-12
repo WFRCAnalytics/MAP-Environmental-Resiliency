@@ -33,3 +33,4 @@ data/temp/*
 !data/raw/
 !data/remote/.gitkeep
 !data/temp/.gitkeep
+web/.dev-server.json

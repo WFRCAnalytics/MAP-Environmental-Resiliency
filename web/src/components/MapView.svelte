@@ -1,0 +1,250 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import * as maplibregl from 'maplibre-gl';
+  import { basemapStyle } from '../lib/basemaps';
+  import { Protocol } from 'pmtiles';
+  import { app } from '../lib/app.svelte';
+  import { DATA_URL } from '../lib/data';
+  import { CAT_COL, BIN_NAMES, MODE_SHORT, BASEMAPS } from '../lib/constants';
+  import { showTip, hideTip, toast } from '../lib/ui.svelte';
+  import { exportMapSvg } from '../lib/exporters';
+  import ClassDock from './ClassDock.svelte';
+  import BasemapPicker from './BasemapPicker.svelte';
+
+  const d = app.data!;
+  let el: HTMLDivElement;
+  let map: maplibregl.Map;
+  let ready = $state(false);
+  let loading = $state(true);
+  // start on all projects
+  const extent: [number, number, number, number] = d.projects.reduce(
+    (e, p) => [Math.min(e[0], p.bbox[0]), Math.min(e[1], p.bbox[1]), Math.max(e[2], p.bbox[2]), Math.max(e[3], p.bbox[3])],
+    [180, 90, -180, -90]) as [number, number, number, number];
+  const added = new Set<string>();
+  const css = (n: string) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+
+  /** A button in the zoom group that returns to all projects, drawn like the zoom buttons. */
+  class ZoomAllControl implements maplibregl.IControl {
+    el?: HTMLDivElement;
+    onClick: () => void;
+    constructor(onClick: () => void) { this.onClick = onClick; }
+    onAdd() {
+      const el = document.createElement('div');
+      el.className = 'maplibregl-ctrl maplibregl-ctrl-group ctrl-reset';
+      const b = document.createElement('button');
+      b.type = 'button'; b.title = 'Zoom to all projects'; b.setAttribute('aria-label', 'Zoom to all projects');
+      // Lucide "maximize"
+      b.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>';
+      b.addEventListener('click', this.onClick);
+      el.append(b); this.el = el; return el;
+    }
+    onRemove() { this.el?.remove(); }
+  }
+
+  export function svg() { return exportMapSvg(map); }
+
+  /** class color by the feature-state "bin"; 6 = not drawn */
+  function binColor(): maplibregl.ExpressionSpecification {
+    const m: any[] = ['match', ['coalesce', ['feature-state', 'bin'], 6]];
+    app.palette.forEach((c, i) => m.push(i, c));
+    m.push('rgba(0,0,0,0)');
+    return m as maplibregl.ExpressionSpecification;
+  }
+  const binOpacity: maplibregl.ExpressionSpecification = ['case', ['==', ['coalesce', ['feature-state', 'bin'], 6], 6], 0, 1];
+
+  onMount(() => {
+    maplibregl.addProtocol('pmtiles', new Protocol().tile);
+    map = new maplibregl.Map({
+      container: el,
+      style: { version: 8, sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': css('--map-bg') } }] },
+      bounds: extent, fitBoundsOptions: { padding: { top: 50, bottom: 150, left: 40, right: 40 } },
+      attributionControl: false, minZoom: 7, maxZoom: 16, maxBounds: [[-114.9, 39.1], [-110.0, 42.7]], dragRotate: false, pitchWithRotate: false,
+    });
+    if (import.meta.env.DEV) (window as any).__map = map;   // lets tests reach the map
+    map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
+    map.addControl(new ZoomAllControl(() => map.fitBounds(extent, { padding: { top: 50, bottom: 150, left: 40, right: 40 }, duration: 600 })), 'top-right');
+    map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-right');
+    map.addControl(new maplibregl.ScaleControl({ unit: 'imperial' }), 'bottom-left');
+    // keep the corner controls just above the class panel, whatever its height
+    const dock = el.parentElement!.querySelector('.dock')!;
+    const ro = new ResizeObserver(() => el.parentElement!.style.setProperty('--dock-h', dock.getBoundingClientRect().height + 'px'));
+    ro.observe(dock);
+
+    map.on('moveend', () => { const c = map.getCenter(); app.view = { center: [c.lng, c.lat], zoom: map.getZoom() }; });
+    map.on('load', () => {
+      map.addSource('counties', { type: 'geojson', data: d.counties });
+      // outside the seven counties the basemap fades out step by step: five stacked veils, each over a wider ring (see 3_export.qmd)
+      map.addSource('fade', { type: 'geojson', data: d.fade });
+      d.fade.features.forEach((f, i) => map.addLayer({ id: 'fade-' + i, type: 'fill', source: 'fade', filter: ['==', ['get', 'd_km'], f.properties!.d_km],
+        paint: { 'fill-color': css('--map-bg'), 'fill-opacity': 0.22 } }));
+      map.addLayer({ id: 'county-fill', type: 'fill', source: 'counties', paint: { 'fill-color': css('--county-fill') } });
+      map.addLayer({ id: 'county-line', type: 'line', source: 'counties', paint: { 'line-color': css('--county-line'), 'line-width': 1 } });
+      map.addSource('segs', { type: 'vector', url: 'pmtiles://' + DATA_URL + 'segments.pmtiles', promoteId: { segments: 'seg_id' } });
+      const wide: maplibregl.ExpressionSpecification = ['interpolate', ['linear'], ['zoom'], 7, 1.8, 11, 2.8, 14, 5];
+      const selFilter: maplibregl.FilterSpecification = ['==', ['get', 'plan_id'], ''];
+      // a selected project: a surface-colored casing under an accent line, both under the colored pieces
+      map.addLayer({ id: 'sel-casing', type: 'line', source: 'segs', 'source-layer': 'segments', filter: selFilter, layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': css('--surface'), 'line-width': ['interpolate', ['linear'], ['zoom'], 7, 8, 14, 16] } });
+      map.addLayer({ id: 'sel-line', type: 'line', source: 'segs', 'source-layer': 'segments', filter: selFilter, layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': css('--accent'), 'line-width': ['interpolate', ['linear'], ['zoom'], 7, 5, 14, 11] } });
+      // a thin halo keeps the colored pieces legible on any basemap
+      map.addLayer({ id: 'seg-halo', type: 'line', source: 'segs', 'source-layer': 'segments', filter: ['==', ['geometry-type'], 'LineString'], layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': css('--surface'), 'line-opacity': ['case', ['==', ['coalesce', ['feature-state', 'bin'], 6], 6], 0, 0.8], 'line-width': ['interpolate', ['linear'], ['zoom'], 7, 3.6, 11, 5, 14, 8] } });
+      map.addLayer({ id: 'seg-line', type: 'line', source: 'segs', 'source-layer': 'segments', filter: ['==', ['geometry-type'], 'LineString'],
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': binColor(), 'line-opacity': binOpacity, 'line-width': ['interpolate', ['linear'], ['zoom'], 7, 1.8, 11, 2.8, 14, 5] } });
+      map.addLayer({ id: 'seg-pt', type: 'circle', source: 'segs', 'source-layer': 'segments', filter: ['==', ['geometry-type'], 'Point'],
+        paint: { 'circle-color': binColor(), 'circle-opacity': binOpacity, 'circle-stroke-color': css('--surface'), 'circle-stroke-width': 1,
+          'circle-stroke-opacity': binOpacity, 'circle-radius': ['interpolate', ['linear'], ['zoom'], 7, 2.8, 14, 6.5] } });
+      loading = false; ready = true;
+    });
+
+    // the piece under the pointer (only pieces that are drawn)
+    const pieceAt = (pt: maplibregl.Point, r: number) =>
+      map.queryRenderedFeatures([[pt.x - r, pt.y - r], [pt.x + r, pt.y + r]], { layers: ['seg-line', 'seg-pt'] })
+        .map((f) => d.segIndex.get(f.properties.seg_id as string))
+        .find((i) => i !== undefined && app.isVisible(i));
+
+    map.on('click', (e) => { const i = pieceAt(e.point, 5); if (i !== undefined) app.selectPiece(i); });
+    let last = 0;
+    map.on('mousemove', (e) => {
+      const now = performance.now(); if (now - last < 40 || !ready) return; last = now;
+      const i = pieceAt(e.point, 4);
+      map.getCanvas().style.cursor = i !== undefined ? 'pointer' : '';
+      if (i === undefined) return hideTip();
+      const sc = app.scores!, pr = d.projects[d.seg.plan[i]], r = el.getBoundingClientRect();
+      const esc = (s: string) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]!));
+      showTip(
+        `<div class="tt">${esc(pr.name)}</div>` +
+        `<div class="tr"><i class="tk2" style="background:${app.palette[sc.bin[i]]};box-shadow:0 0 0 1px var(--border)"></i><span class="tl">${BIN_NAMES[sc.bin[i]]}</span><span class="tv">${Math.round(sc.share[i] * 100)}%</span></div>` +
+        `<div class="tr"><span class="tl">${esc(MODE_SHORT[pr.mode] ?? pr.mode)}${pr.county ? ', ' + esc(pr.county) : ''}</span><span class="tv" style="font-weight:400;color:var(--muted)">${d.seg.kind[i] ? 'point' : Math.round(d.seg.len[i]).toLocaleString() + ' ft'}</span></div>`,
+        r.left + e.point.x, r.top + e.point.y);
+    });
+    map.on('mouseout', hideTip);
+    map.on('movestart', hideTip);
+    return () => { ro.disconnect(); map.remove(); };
+  });
+
+  // classes on the map: set the feature state of every piece that changed
+  const prev = new Uint8Array(d.seg.n).fill(255);
+  $effect(() => {
+    if (!ready) return;
+    const bin = app.scores!.bin, mode = app.mode;
+    const hidden = [0, 1, 2, 3, 4, 5].map((b) => !!app.hiddenBins[b]);
+    const { plan } = d.seg;
+    const okMode = d.projects.map((p) => mode === 'All' || p.mode === mode);
+    for (let i = 0; i < d.seg.n; i++) {
+      const v = okMode[plan[i]] && !hidden[bin[i]] ? bin[i] : 6;
+      if (v !== prev[i]) { prev[i] = v; map.setFeatureState({ source: 'segs', sourceLayer: 'segments', id: d.seg.id[i] }, { bin: v }); }
+    }
+  });
+
+  // theme: background, outlines and class colors
+  $effect(() => {
+    if (!ready) return;
+    app.theme; app.palette;
+    queueMicrotask(() => {   // the page's CSS variables change first (App.svelte)
+      map.setPaintProperty('bg', 'background-color', css('--map-bg'));
+      map.setPaintProperty('county-fill', 'fill-color', css('--county-fill'));
+      for (let i = 0; i < d.fade.features.length; i++) map.setPaintProperty('fade-' + i, 'fill-color', css('--map-bg'));
+      map.setPaintProperty('county-line', 'line-color', css('--county-line'));
+      map.setPaintProperty('sel-casing', 'line-color', css('--surface'));
+      map.setPaintProperty('sel-line', 'line-color', css('--accent'));
+      map.setPaintProperty('seg-halo', 'line-color', css('--surface'));
+      map.setPaintProperty('seg-line', 'line-color', binColor());
+      map.setPaintProperty('seg-pt', 'circle-color', binColor());
+      map.setPaintProperty('seg-pt', 'circle-stroke-color', css('--surface'));
+      for (const k of added) map.setPaintProperty('L_' + k + '_pt', 'circle-stroke-color', css('--surface'));
+    });
+  });
+
+  function addLayer(key: string) {
+    added.add(key);
+    const col = CAT_COL[d.layerCat[key]], op = app.opacity[key], src = 'L_' + key;
+    map.addSource(src, { type: 'vector', url: 'pmtiles://' + DATA_URL + 'layers/' + key + '.pmtiles' });
+    const before = 'sel-casing';
+    map.addLayer({ id: src + '_fill', type: 'fill', source: src, 'source-layer': key, filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': col, 'fill-opacity': op * 0.5 } }, before);
+    map.addLayer({ id: src + '_line', type: 'line', source: src, 'source-layer': key, filter: ['!=', ['geometry-type'], 'Point'], paint: { 'line-color': col, 'line-opacity': op, 'line-width': ['interpolate', ['linear'], ['zoom'], 7, 0.7, 14, 1.8] } }, before);
+    map.addLayer({ id: src + '_pt', type: 'circle', source: src, 'source-layer': key, filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-color': col, 'circle-opacity': op, 'circle-radius': ['interpolate', ['linear'], ['zoom'], 7, 3, 14, 6], 'circle-stroke-width': 0.8, 'circle-stroke-color': css('--surface') } }, before);
+  }
+
+  // layers: add a layer's tiles the first time it is switched on; then visibility and opacity
+  $effect(() => {
+    if (!ready) return;
+    for (const l of d.layers) {
+      const key = l.layer, on = app.shown[key], op = app.opacity[key];
+      if (on && !added.has(key)) addLayer(key);
+      if (!added.has(key)) continue;
+      const v = on ? 'visible' : 'none', s = 'L_' + key;
+      for (const t of ['fill', 'line', 'pt']) map.setLayoutProperty(s + '_' + t, 'visibility', v);
+      map.setPaintProperty(s + '_fill', 'fill-opacity', op * 0.5);
+      map.setPaintProperty(s + '_line', 'line-opacity', op);
+      map.setPaintProperty(s + '_pt', 'circle-opacity', op);
+    }
+  });
+
+  // basemap: the layers of an OpenFreeMap style (or one raster layer) go under the county outlines.
+  // Switching removes the old ones first; the style files are fetched once.
+  let extraSprites: string[] = [];
+  let bmLayers: string[] = [], bmSources: string[] = [], bmToken = 0;
+  async function applyBasemap(id: string) {
+    const token = ++bmToken;
+    const b = BASEMAPS.find((x) => x.id === id)!;
+    let style: any = null;
+    try { style = await basemapStyle(b); } catch { toast('Could not load the basemap. Check the connection.'); return; }
+    if (token !== bmToken) return;                       // a newer choice arrived while loading
+    for (const l of bmLayers) if (map.getLayer(l)) map.removeLayer(l);
+    for (const s of bmSources) if (map.getSource(s)) map.removeSource(s);
+    bmLayers = []; bmSources = [];
+    if (style) {
+      map.setGlyphs(style.glyphs);
+      for (const id of extraSprites) map.removeSprite(id);
+      extraSprites = [];
+      // UGRC styles carry several sprite sheets (one per service); the default one is set, the others are added by id
+      const sprites: { id: string; url: string }[] = typeof style.sprite === 'string' ? [{ id: 'default', url: style.sprite }] : style.sprite ?? [];
+      for (const sp of sprites) {
+        if (sp.id === 'default') map.setSprite(sp.url);
+        else { map.addSprite(sp.id, sp.url); extraSprites.push(sp.id); }
+      }
+      for (const [k, src] of Object.entries<any>(style.sources)) { map.addSource('bm_' + k, src); bmSources.push('bm_' + k); }
+      for (const l of style.layers) {
+        const layer = { ...l, id: 'bm_' + l.id };
+        if (l.source) layer.source = 'bm_' + l.source;
+        // roads, water and land go under the data; place names go on top of it, as in the Community Profiles map
+        map.addLayer(layer, l.type === 'symbol' ? undefined : 'fade-0'); bmLayers.push(layer.id);
+      }
+      if (b.id === 'dark') {   // a scrim keeps the dark basemap quiet so the data reads first
+        map.addLayer({ id: 'bm_scrim', type: 'background', paint: { 'background-color': '#08161c', 'background-opacity': 0.38 } }, 'fade-0'); bmLayers.push('bm_scrim');
+      }
+    } else if (b.tiles) {
+      map.addSource('bm_raster', { type: 'raster', tiles: b.tiles, tileSize: 256, maxzoom: b.maxzoom, attribution: b.attribution });
+      map.addLayer({ id: 'bm_raster', type: 'raster', source: 'bm_raster' }, 'fade-0');
+      bmSources.push('bm_raster'); bmLayers.push('bm_raster');
+    }
+    map.setPaintProperty('county-fill', 'fill-opacity', style || b.tiles ? 0 : 1);
+  }
+  $effect(() => { if (ready) applyBasemap(app.basemap); });
+
+  // the selected project gets a dark casing
+  $effect(() => {
+    if (!ready) return;
+    const id = app.selected === null ? '' : d.projects[app.selected].id;
+    for (const l of ['sel-casing', 'sel-line']) map.setFilter(l, ['==', ['get', 'plan_id'], id]);
+  });
+
+  // zoom requests
+  $effect(() => {
+    const f = app.fit;
+    if (!ready || !f) return;
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const b = f.bbox;
+    map.fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: { top: 70, bottom: 150, left: 70, right: 70 }, maxZoom: 14, duration: reduce ? 0 : 700 });
+  });
+</script>
+
+<main class="mapbox">
+  <div bind:this={el} id="map" role="application" aria-label="Map of scored projects"></div>
+  {#if loading}<div id="status">Loading map</div>{/if}
+  <BasemapPicker />
+  <ClassDock />
+</main>

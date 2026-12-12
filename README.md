@@ -26,7 +26,7 @@ flowchart LR
     C2[("data/temp/<br/>prepared layers")]
 
     subgraph WEB["Web map: Svelte 5"]
-        W1["DuckDB-WASM<br/>scores in the browser:<br/>buffers, weights, layers"]
+        W1["Scoring in the browser<br/>Parquet read into typed arrays:<br/>buffers, weights, layers"]
         W2["MapLibre map<br/>ranked projects"]
     end
     GH["GitHub Pages<br/>deployed from dev"]
@@ -39,8 +39,8 @@ flowchart LR
 
     classDef done fill:#dbeafe,stroke:#1e5b8a,color:#10313f
     classDef todo fill:#f4f4f4,stroke:#888,stroke-dasharray:5 5,color:#555
-    class A1,A2,A3,N0,N1,N2,N3,C1,C2 done
-    class W1,W2,GH todo
+    class A1,A2,A3,N0,N1,N2,N3,C1,C2,W1,W2 done
+    class GH todo
 ```
 
 Solid blue boxes exist today; dashed grey boxes are still to be built.
@@ -71,7 +71,7 @@ Needs [uv](https://docs.astral.sh/uv/) and [Quarto](https://quarto.org/). Start 
 | `data/remote/` | Untouched copies of fetched layers and tables | no, rebuilt by `0_fetch.qmd` |
 | `data/temp/` | Prepared layers and intermediate results | no, rebuilt by the notebooks |
 | `_src/` | The ArcGIS download code (`arcgis_utils.py`, `layer_cache.py`) | yes |
-| `web/` | The Svelte web map | yes (to be built) |
+| `web/` | The Svelte web map (`npm run dev`, `npm run build`) | yes |
 | `AGENTS.md` | Conventions, decisions and status, for people and coding agents | yes |
 
 ## Ground rules

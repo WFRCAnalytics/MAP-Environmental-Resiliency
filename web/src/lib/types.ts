@@ -1,0 +1,21 @@
+export interface Category { category: string; name: string; default_weight: number; default_max_out: number; n_layers: number }
+export interface Layer { layer: string; category: string; name: string }
+export interface Config { cap_ft: number; default_buffer_ft: number; buffer_options_ft: number[]; bin_lows: number[]; bin_names: string[]; built: string }
+export interface Project {
+  id: string; name: string; description: string; county: string; jurisdiction: string;
+  mode: string; improvement: string; phase: string; cost: number | null; miles: number;
+  bbox: [number, number, number, number];
+}
+/** One scoring feature per row: a piece of a line (0.125 mile) or a point. d[layer][i] is feet, -1 when beyond the cap. */
+export interface Segments {
+  n: number; id: string[]; plan: Uint16Array; kind: Uint8Array; len: Float32Array;
+  d: Record<string, Int16Array>;
+}
+export interface Data {
+  categories: Category[]; layers: Layer[]; config: Config; projects: Project[];
+  counties: GeoJSON.FeatureCollection; fade: GeoJSON.FeatureCollection; seg: Segments;
+  segIndex: Map<string, number>;
+  layersByCat: Record<string, string[]>; layerName: Record<string, string>; layerCat: Record<string, string>;
+}
+export interface CatSetting { weight: number; maxout: number; buffer: number }
+export interface Scores { score: Float32Array; share: Float32Array; bin: Uint8Array; reach: Record<string, number> }

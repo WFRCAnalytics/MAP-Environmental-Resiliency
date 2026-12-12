@@ -13,6 +13,8 @@ Branch: all work is on **`dev`**; `main` still holds the 2023 version. The web a
 
 ## Commands
 
+Web map for local work: double-click `start-dev.bat` (first free port from 5173, opens the browser) and `stop-dev.bat` (finds and stops it, even if it was started by hand).
+
 ```bash
 uv sync                              # environment from uv.lock (Python 3.12, DuckDB 2.x)
 uv run quarto render                 # all notebooks, in order, output in _docs/
@@ -31,10 +33,10 @@ Secrets are in `.env` (never commit, never print): `ARCGIS_USERNAME`, `ARCGIS_PA
 | `0_fetch.qmd` | Downloads inputs whole into `data/remote/`, checks them, builds `data/raw/` inputs. |
 | `1_prepare.qmd` | Community Focus Areas rebuild, layer filters (`LAYER_FILTERS`), 34 prepared layers in `data/temp/layers/`, RTP projects and 0.125-mile scoring features (`data/temp/rtp_projects.parquet`, `rtp_segments.parquet`). |
 | `2_distance.qmd` | Shortest distance (feet, kept up to 1,000) from every scoring feature to every prepared layer: `data/temp/distances.parquet`, long form (`seg_id`, `layer`, `distance_ft`). |
-| `3_export.qmd` | Files for the web map in `web/public/data/` (tracked, because the private inputs mean CI cannot rebuild them): `categories.json`, `layers.json`, `config.json`, `projects.parquet`, `segments.parquet` (one distance column per layer, NULL beyond the cap), `layers/<key>.pmtiles` (one tile file per prepared layer, geometry only, clipped to the map area), `segments.pmtiles` (vector tiles for MapLibre, zoom 6 to 14, 4.9 MB; the 21 line pieces of 1 ft or less are too small to be in the tiles but still score). |
+| `3_export.qmd` | Files for the web map in `web/public/data/` (tracked, because the private inputs mean CI cannot rebuild them): `categories.json`, `layers.json`, `config.json`, `projects.parquet`, `segments.parquet` (one distance column per layer, NULL beyond the cap), `layers/<key>.pmtiles` (one tile file per prepared layer, geometry only, clipped to the map area), `counties.geojson` (7 county outlines in WGS84, 38 KB, drawn as the base map), `segments.pmtiles` (vector tiles for MapLibre, zoom 6 to 14, 4.9 MB; the 21 line pieces of 1 ft or less are too small to be in the tiles but still score). |
 | `_src/arcgis_utils.py`, `_src/layer_cache.py` | The only helper code: ArcGIS REST download (`ensure_layers`, `describe_cache`). |
 | `data/raw/` (tracked), `data/remote/`, `data/temp/` (ignored) | Offline inputs; untouched copies; intermediates. All rebuildable except `raw/`. |
-| `web/` | Svelte 5 map (not started). |
+| `web/` | Svelte 5 + Vite + TypeScript map. `src/lib/` holds data loading (`data.ts`), the scoring rule (`scoring.ts`), all state (`app.svelte.ts`) and the exports (`exporters.ts`); `src/components/` one file per piece of the screen; `src/app.css` all styles (tokens from the WFRC Community Profiles app). `npm run dev` / `build` / `check` in `web/`. Deployed by `.github/workflows/pages.yml`. |
 
 ## Rules
 
@@ -77,6 +79,8 @@ Segments of 0.125 miles (660 ft from the start of each line part, the remainder 
 | 2026-12 | Layer tiles: one PMTiles file per prepared layer (`web/public/data/layers/`), so the app can toggle and set the opacity of each layer separately and loads only what is switched on. Tiles are clipped to the six counties with projects (Box Elder, Davis, Morgan, Salt Lake, Tooele, Weber; UGRC county boundaries, `counties` in `sources.yml`, all 29 counties cached) plus a 1,000 ft margin (the distance cap); the clip affects drawing only. Scoring still uses all seven counties and the complete layers, so Utah County features count for projects at the south end of Salt Lake County. Result: 34 layer files, 22 MB in total (wetlands 6.8 MB, agriculture 6.5 MB, steep slopes 3.1 MB); everything in `web/public/data/` is 28.5 MB. Unclipped it was 71 MB (wetlands 32 MB). Files must stay under GitHub's 100 MB limit. |
 | 2026-12 | Public Access Properties (`PAPR`) is **deferred**: the 2023 AGOL item is permission-denied. A 2023 copy (`PAPR_orig_fltr`, 277 polygons) is imported to `data/raw/papr_2023.parquet` as a temporary stand-in. Owner is checking who publishes it. |
 
+| 2026-12 | Web app (`web/`): scoring runs in plain JavaScript over typed arrays, not DuckDB-WASM as first planned. The Parquet files are read once with `hyparquet` (+ `hyparquet-compressors` for zstd) into one `Int16Array` per layer; the same rule as `3_export.qmd` then rescores 28,943 pieces in a few milliseconds while a slider moves, which an async SQL call per frame would not do, and the app stays about 0.5 MB of script instead of 10+ MB of WASM. The JS rule reproduces the SQL preview exactly (6 / 21 / 453 / 6,112 / 19,320 / 3,031 pieces per class). Layout: weights and layer settings on the left in one panel, map in the middle with the class strip docked at its bottom (click a class to hide it), the project ranking on the right, which shows the selected project's detail in place. Exports: current map view as SVG (redrawn from the rendered features), scored pieces and project summary as CSV. Basemaps: OpenFreeMap Positron, Dark and Liberty (no key), UGRC Lite and UGRC Dark (the three UGRC vector services stacked, as in `ar-puuk/ugrc-styles`; `web/src/lib/basemaps.ts`), Esri World Imagery (satellite) and none. Layers go under the project layers; Positron/Dark and UGRC Lite/Dark switch with the theme only when the theme is toggled. The picker shows pictures (`web/public/basemaps/*.jpg`, made once from the app at the Wasatch Front; regenerate if a style changes), not live maps. The map cannot zoom out past zoom 7 or beyond the 7 counties plus about 64 km, and the basemap fades outside the counties through five stacked veils (`fade.geojson`, written by `3_export.qmd`, rings at 0/8/16/32/64 km). The SVG export embeds the basemap as an image read from the map canvas, so it matches the screen. The map follows the Community Profiles map: basemap roads and water under the data, place names above it, a dark scrim over the Dark basemap, a surface-colored halo under project lines, controls as bordered groups, scale bar at the bottom left and attribution at the bottom right just above the class panel. Icons are Lucide (`@lucide/svelte`, wrapped in `Icon.svelte`). The logo and favicons are copied from the Community Profiles app. |
+
 ## Pitfalls
 
 - **DuckDB 2.0:** relations have no `.fetchone()`; use `con.sql(...).fetchall()[0]`. Use `con.sql()` for statements. An unfetched `con.execute()` result blocks the next query (`ResourceInUseException`).
@@ -86,15 +90,20 @@ Segments of 0.125 miles (660 ft from the start of each line part, the remainder 
 - **`github-pages` environment** only allows the default branch by default: add `dev` under Settings > Environments before the first deploy.
 - **Slow distance joins:** `ST_DWithin` against big polygons (80,000 vertices) is very slow; subdivide the polygons first (`ST_Subdivide`).
 - `ST_Dump` returns a struct list: `unnest(ST_Dump(geom)) AS d` gives `d.geom` and `d.path[1]` (part number). `ST_MakeValid` can return a collection: use `ST_CollectionExtract(..., 3)` for polygons. `ST_LineSubstring` needs single LINESTRINGs.
+- **MapLibre 6 in Vite:** it has no default export (`import * as maplibregl`), and it starts its worker from `maplibre-gl-worker.mjs` (which imports `maplibre-gl-shared.mjs`) next to its own module. `vite.config.ts` excludes it from dependency pre-bundling (dev) and copies both files into `assets/` (build); without that the map is blank with "Worker failed to load".
+- **Test the web app in a real browser:** headless Edge with software GL draws no map. `web/` exposes `window.__map` in dev only; a small Chrome DevTools script can read feature states, click buttons and capture exports.
 - `uv sync` + `uv run`; Quarto runs notebooks through the project's Jupyter kernel (`jupyter: python3`).
 
 ## Status and next steps
 
-Done: environment, `0_fetch.qmd` (6 RTP layers, 33 environmental layers, Census tables, FEMA floodplains, Public Access Properties stand-in), `1_prepare.qmd` (Community Focus Areas, layer filters, 34 prepared layers, wetland simplification, RTP projects and scoring features). `2_distance.qmd` (distance table, 31 of 34 layers with hits), `3_export.qmd` (web files and a preview of the default score).
+Done: environment, `0_fetch.qmd` (6 RTP layers, 33 environmental layers, Census tables, FEMA floodplains, Public Access Properties stand-in, counties), `1_prepare.qmd`, `2_distance.qmd` (31 of 34 layers with hits), `3_export.qmd` (web files, PMTiles, county outlines, default-score preview), and the first working version of the web app in `web/` (scoring, map, layer toggles with opacity, class filter, project ranking and detail, search, three exports, light and dark theme). The workflow in `.github/workflows/pages.yml` is written but has not run yet.
 
 Next, in order:
 
-1. The Svelte 5 app in `web/` (DuckDB-WASM scoring, MapLibre map) and the GitHub Pages workflow. UI design is still to be decided.
+1. Push `dev` and switch Pages on (Settings > Pages > Source = GitHub Actions; add `dev` to the `github-pages` environment). Check the deployed site.
+2. Check the basemaps with the project owners (OpenFreeMap and Esri World Imagery have usage and attribution terms; attribution is shown in the map's corner).
+3. Review the app with the project owners: wording, the six class names, the default-score view, mobile layout, keyboard use and screen-reader labels, plus the empty and error states.
+4. Open source questions below.
 
 Open source questions (see `SOURCES.md`): Public Access Properties; whether UGS `Test27June23` is current; staleness of some habitat layers and the December 2024 DEQ waste layers; whether WFRC publishes an official 2027 Community Focus Areas update.
 

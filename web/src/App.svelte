@@ -1,0 +1,67 @@
+<script lang="ts">
+  import { untrack } from 'svelte';
+  import { BASEMAPS } from './lib/constants';
+  import { onMount } from 'svelte';
+  import { app } from './lib/app.svelte';
+  import { loadData } from './lib/data';
+  import Nav from './components/Nav.svelte';
+  import ScorePanel from './components/ScorePanel.svelte';
+  import ProjectsPanel from './components/ProjectsPanel.svelte';
+  import MapView from './components/MapView.svelte';
+  import SearchPopover from './components/SearchPopover.svelte';
+  import ExportMenu from './components/ExportMenu.svelte';
+  import MethodsDialog from './components/MethodsDialog.svelte';
+  import Tooltip from './components/Tooltip.svelte';
+  import Toast from './components/Toast.svelte';
+
+  let error = $state('');
+  let map: MapView | undefined = $state();
+
+  onMount(() => {
+    app.theme = matchMedia('(prefers-color-scheme: dark)').matches && localStorage.getItem('theme') === 'dark' ? 'dark' : (localStorage.getItem('theme') as 'light' | 'dark') ?? 'light';
+    const saved = localStorage.getItem('basemap');
+    app.basemap = BASEMAPS.some((b) => b.id === saved) ? saved! : app.theme === 'dark' ? 'dark' : 'positron';
+    loadData().then((d) => app.init(d)).catch((e) => (error = String(e.message ?? e)));
+  });
+
+  $effect(() => { document.documentElement.dataset.theme = app.theme; localStorage.setItem('theme', app.theme); });
+
+  // When the theme is switched, a basemap that has a light/dark twin switches with it; any other stays as chosen.
+  // (Only the theme triggers this, so Dark can still be picked in the light theme.)
+  const TWIN: Record<string, [string, string]> = { positron: ['positron', 'dark'], dark: ['positron', 'dark'], 'ugrc-lite': ['ugrc-lite', 'ugrc-dark'], 'ugrc-dark': ['ugrc-lite', 'ugrc-dark'] };
+  let lastTheme = '';
+  $effect(() => {
+    const t = app.theme;
+    if (lastTheme && lastTheme !== t) { const tw = TWIN[untrack(() => app.basemap)]; if (tw) app.basemap = tw[t === 'dark' ? 1 : 0]; }
+    lastTheme = t;
+  });
+  $effect(() => { localStorage.setItem('basemap', app.basemap); });
+
+  function onKey(e: KeyboardEvent) {
+    const tag = (document.activeElement?.tagName ?? '');
+    if (e.key === '/' && !/INPUT|SELECT|TEXTAREA/.test(tag) && !app.searchOpen) { e.preventDefault(); app.exportOpen = false; app.searchOpen = true; }
+    if (e.key === 'Escape') app.exportOpen = false;
+  }
+</script>
+
+<svelte:window onkeydown={onKey} />
+
+{#if error}
+  <p style="padding:2rem;color:#fff">Could not load the data: {error}</p>
+{:else if !app.data}
+  <p style="padding:2rem;color:#fff;font:600 15px var(--f)">Loading scores</p>
+{:else}
+  <div class="app">
+    <Nav />
+    <div class="screen">
+      <ScorePanel />
+      <MapView bind:this={map} />
+      <ProjectsPanel />
+    </div>
+  </div>
+  {#if app.searchOpen}<SearchPopover />{/if}
+  {#if app.exportOpen}<ExportMenu svg={() => map?.svg()} />{/if}
+  <MethodsDialog />
+{/if}
+<Tooltip />
+<Toast />

@@ -412,6 +412,60 @@ for key in sorted(prepared["layer"]):
 
 The zoom range stops at 13 (a pixel is about 20 m): the layers are only a backdrop for the projects, and the map enlarges the last zoom level beyond that.
 
+## County outlines
+
+The map draws the county boundaries as a plain backdrop and the SVG export reuses them. The six map counties plus Utah County (used for scoring) are written as one small GeoJSON file in WGS84, simplified to 150 m, because MapLibre draws in lon/lat.
+
+```{python}
+#| label: write-counties
+fp = DIR_OUT / "counties.geojson"
+fp_tmp = DIR_OUT / "counties.geojson.tmp"
+fp_tmp.unlink(missing_ok=True)
+con.sql(f"""
+    COPY (
+        -- 1. one row per county, 150 m simplified, in lon/lat
+        SELECT NAME AS name, FIPS_STR AS fips,
+               ST_Transform(ST_SimplifyPreserveTopology(geom, 150), 'EPSG:26912', 'EPSG:4326') AS geom
+        FROM '{(ROOT_DIR / "data" / "remote" / "census" / "counties.parquet").as_posix()}'
+        WHERE FIPS_STR IN ({counties_sql}, '49049')
+        ORDER BY FIPS_STR
+    ) TO '{fp_tmp.as_posix()}' (FORMAT GDAL, DRIVER 'GeoJSON', LAYER_CREATION_OPTIONS ('COORDINATE_PRECISION=5'))
+""")
+fp_tmp.replace(fp)
+print("✅ counties.geojson", round(fp.stat().st_size / 1e3), "KB")
+```
+
+## Fade outside the study area
+
+The map should not invite people to wander far from the seven counties, so it is limited in how far it zooms out and the basemap is progressively veiled outside the counties. This file holds the veils: the seven counties dissolved into one shape, pushed outward by 0, 8, 16, 32 and 64 km, each with the whole world minus that shape as a polygon. The app draws them stacked at low opacity, so the outside gets steadily fainter.
+
+```{python}
+#| label: write-fade
+fp = DIR_OUT / "fade.geojson"
+fp_tmp = DIR_OUT / "fade.geojson.tmp"
+fp_tmp.unlink(missing_ok=True)
+con.sql(f"""
+    COPY (
+        -- 1. the seven counties as one shape (EPSG:26912)
+        WITH area AS (
+            SELECT ST_Union_Agg(geom) AS geom
+            FROM '{(ROOT_DIR / "data" / "remote" / "census" / "counties.parquet").as_posix()}'
+            WHERE FIPS_STR IN ({counties_sql}, '49049')
+        ),
+        -- 2. pushed outward by each distance, simplified, in lon/lat
+        rings AS (
+            SELECT d_km,
+                   ST_Transform(ST_SimplifyPreserveTopology(ST_Buffer(geom, d_km * 1000.0), 500), 'EPSG:26912', 'EPSG:4326') AS hole
+            FROM area, (VALUES (0), (8), (16), (32), (64)) AS t(d_km)
+        )
+        -- 3. the world minus that shape
+        SELECT d_km, ST_Difference(ST_MakeEnvelope(-179.9, -85, 179.9, 85), hole) AS geom FROM rings ORDER BY d_km
+    ) TO '{fp_tmp.as_posix()}' (FORMAT GDAL, DRIVER 'GeoJSON', LAYER_CREATION_OPTIONS ('COORDINATE_PRECISION=4'))
+""")
+fp_tmp.replace(fp)
+print("✅ fade.geojson", round(fp.stat().st_size / 1e3), "KB")
+```
+
 # 7. Checks
 
 What was written, and do the tiles match the table?

@@ -389,10 +389,11 @@ layers:
     category: HM
     code: SFST
   icbz:
-    url: https://services1.arcgis.com/99lidPhWCzftIe9K/arcgis/rest/services/ICBUFFERZONES/FeatureServer/0
-    item: https://www.arcgis.com/home/item.html?id=d8ea2ca541724277b01726d98197da32
+    url: https://services2.arcgis.com/NnxP4LZ3zX8wWmP9/arcgis/rest/services/Utah_DEQ_Environmental_Covenants/FeatureServer/0
+    # Utah DEQ (the owner), 126 polygons, same fields as the UGRC copy, last edited 2022-03-17. Checked 2026-12-12.
+    # backup, UGRC mirror (same 126 features): https://services1.arcgis.com/99lidPhWCzftIe9K/arcgis/rest/services/ICBUFFERZONES/FeatureServer/0
     cache: data/remote/env/icbz.parquet
-    description: Environmental covenant (institutional control) buffer zones
+    description: Environmental covenant (institutional control) buffer zones, Utah DEQ
     category: HM
     code: ICBZ
   txri:

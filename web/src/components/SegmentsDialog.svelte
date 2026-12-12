@@ -31,7 +31,7 @@
       <table>
         <thead>
           <tr><th class="n">Segment</th><th class="n">Length (ft)</th><th class="n">% of highest</th><th class="n">Score</th>
-            {#each cats as c}<th class="n cat"><i style="background:{CAT_COL[c.category]}"></i>{c.name}</th>{/each}</tr>
+            {#each cats as c}<th class="n cat"><span class="cico" style="color:{CAT_COL[c.category]}"><Icon name={c.category} size={15} /></span>{c.name}</th>{/each}</tr>
           <tr class="set"><td colspan="3"></td><td class="n">Weight</td>{#each cats as c}<td class="n">{app.cat[c.category].weight}</td>{/each}</tr>
           <tr class="set"><td colspan="3"></td><td class="n">Distance (ft)</td>{#each cats as c}<td class="n">{app.cat[c.category].buffer}</td>{/each}</tr>
           <tr class="set"><td colspan="3"></td><td class="n">Max out</td>{#each cats as c}<td class="n">{app.cat[c.category].maxout}</td>{/each}</tr>

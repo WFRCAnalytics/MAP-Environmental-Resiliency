@@ -44,7 +44,7 @@
 <li class="cat" class:open>
   <div class="cat-top">
     <button class="chev" aria-expanded={open} aria-label="Details for {c.name}" onclick={() => (app.openCats[c.category] = !open)}><Icon name="chev" size={14} /></button>
-    <div class="cname"><i class="cdot" style="background:{CAT_COL[c.category]}" aria-hidden="true"></i><span>{c.name}</span></div>
+    <div class="cname"><span class="cico" style="color:{CAT_COL[c.category]}"><Icon name={c.category} size={18} /></span><span>{c.name}</span></div>
     <button class="eye sm" aria-pressed={allShown} data-tip="Show or hide this category's layers on the map" aria-label="Show all {c.name} layers on the map"
             onclick={() => layers.forEach((l) => (app.shown[l] = !allShown))}><Icon name={allShown ? 'eye' : 'eye-off'} size={16} /></button>
   </div>

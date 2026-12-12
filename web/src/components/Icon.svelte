@@ -26,11 +26,23 @@
   import Copy from '@lucide/svelte/icons/copy';
   import X from '@lucide/svelte/icons/x';
   import ChartColumn from '@lucide/svelte/icons/chart-column';
+  import Wheat from '@lucide/svelte/icons/wheat';
+  import Landmark from '@lucide/svelte/icons/landmark';
+  import Users from '@lucide/svelte/icons/users';
+  import Waves from '@lucide/svelte/icons/waves';
+  import Activity from '@lucide/svelte/icons/activity';
+  import Biohazard from '@lucide/svelte/icons/biohazard';
+  import Bird from '@lucide/svelte/icons/bird';
+  import Droplets from '@lucide/svelte/icons/droplets';
+  import Trees from '@lucide/svelte/icons/trees';
+  import Mountain from '@lucide/svelte/icons/mountain';
 
   const ICONS: Record<string, Component<any>> = {
     chev: ChevronRight, back: ChevronLeft, eye: Eye, 'eye-off': EyeOff, reset: RotateCcw, sun: Sun, moon: Moon, pin: MapPin,
     cursor: MousePointer2, all: LayoutGrid, road: Road, bus: Bus, bike: Bike, search: Search, info: Info,
     download: Download, image: Image, file: FileText, chart: ChartColumn, layers: Layers, check: Check, table: Table, down: ChevronDown, copy: Copy, x: X,
+    // one per category (CategoryRow, report headers)
+    AF: Wheat, CH: Landmark, EJ: Users, FP: Waves, GH: Activity, HM: Biohazard, HY: Droplets, HW: Bird, OS: Trees, SS: Mountain,
   };
   let { name, size = 18 }: { name: string; size?: number } = $props();
   const Cmp = $derived(ICONS[name]);

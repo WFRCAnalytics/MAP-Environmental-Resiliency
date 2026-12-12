@@ -614,3 +614,6 @@ svg.mo .off{fill:none;stroke:var(--muted);stroke-width:2;stroke-dasharray:5 4}
 .key i.off{border-top:2px dashed var(--muted);margin-left:14px}
 .key{color:var(--muted);font-size:13px}
 .note2{color:var(--muted);font-size:13px}
+
+.cico{display:inline-grid;place-items:center;flex:none;margin-right:2px}
+th.cat .cico{margin-right:5px;vertical-align:-3px}

@@ -98,3 +98,24 @@ Fetched by the browser at run time; none needs a key. Check the usage and attrib
 | UGRC Lite, UGRC Dark, UGRC Topo | UGRC vector tile services (hillshade, Lite or Outdoors base, labels), stacked as in `ar-puuk/ugrc-styles` |
 | UGRC Hybrid | Esri World Imagery under the UGRC `Vector_Overlay` (UGRC's own aerial tiles need an API key) |
 | Esri Topo | Esri World Topographic Map raster tiles |
+
+## Original-source review (2026-12-12)
+
+Rule: every layer except Steep Slopes and Public Access Properties should come from its original publisher; keep the mirror as a commented backup. Checked against DEQ's, EPA's and the Army Corps' ArcGIS services.
+
+**Done:** ICBZ now comes from Utah DEQ (`Utah_DEQ_Environmental_Covenants`, 126 polygons, same as the UGRC copy).
+
+**Original found, not adopted yet (the data differ, so scores would change; decide first):**
+- NPRL: EPA `FAC_Superfund_Site_Boundaries_EPA_Public` (services.arcgis.com/cJ9YHowT8TU7DUyn), 26 Utah site boundary polygons. UGRC has 26 points.
+- FUDS: Army Corps `FUDS_Data` FeatureServer layer 4 (services7.arcgis.com/n1YM8pTrFmm7L4hs), 17 Utah property polygons, edited 2026-07. UGRC has 61 points, so the meaning of the layer would change.
+- MMRP: Corps layer 3 "FUDS Munitions Response Site" is a candidate. The UGRC mirror is the DEQ list; not compared.
+
+**No better original found (keep the UGRC mirror, note the owner):**
+- BFWT, BFNT, VCUP: owner is Utah DEQ Division of Environmental Response and Remediation; no DEQ-hosted copy exists.
+- SFST (CERCLIS list): no DEQ service. EPA `FAC_Superfund_Site_Feature_Locations_EPA_Public` has 375 Utah features, a different list.
+- TXRI: DEQ's `TRI` service has only 2 features (UGRC 461). EPA TRI is the federal original; endpoint not located.
+- UHDS: owner is probably the Utah State Historic Preservation Office; no download found, only its interactive map.
+- LCPK: UGRC compiles it from local governments; no single owner.
+
+The `AGENTS.md` rule "Prefer UGRC when it publishes a layer" conflicts with this; change it once decided.
+

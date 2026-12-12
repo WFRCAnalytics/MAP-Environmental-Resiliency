@@ -48,7 +48,9 @@ Solid blue boxes exist today; dashed grey boxes are still to be built.
 1. **Fetch** every input whole from its original service and keep an untouched copy.
 2. **Prepare** the layers: rebuild the Community Focus Areas from the latest Census data, apply the analysis filters, cut projects into 0.125-mile segments.
 3. **Measure** the distance from every segment to every layer, once, offline.
-4. **Score in the browser**: the web map reads the distance table with DuckDB-WASM, so any buffer, weight or layer choice is a SQL query and needs no server.
+4. **Score in the browser**: the web map reads the distance table into typed arrays and rescores every piece in plain JavaScript, so any buffer, weight or layer choice updates in milliseconds and needs no server. Basemaps: OpenFreeMap, UGRC Lite and Dark, and Esri imagery.
+
+To run the map locally, double-click `start-dev.bat` (first free port from 5173) and `stop-dev.bat` when done. The site is published from the `dev` branch by GitHub Pages: https://wfrcanalytics.github.io/MAP-Environmental-Resiliency/
 
 ## Run it
 

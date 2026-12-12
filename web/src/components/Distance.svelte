@@ -22,6 +22,6 @@
            aria-label="{label}, slider in {step} ft steps" oninput={(e) => set(e.currentTarget.valueAsNumber)} />
   </div>
   <div class="dmarks" aria-label="Distance shortcuts">
-    {#each marks as [v, t]}<button style="left:{(v / cap) * 100}%" class:last={v === cap} class:on={value === v} onclick={() => set(v)}>{t}</button>{/each}
+    {#each marks as [v, t]}<button style="left:{(v / cap) * 100}%" class:last={v === cap} class:on={value === v} aria-pressed={value === v} onclick={() => set(v)}>{t}</button>{/each}
   </div>
 </div>

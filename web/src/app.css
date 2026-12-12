@@ -534,10 +534,11 @@ dialog::backdrop{backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px)}
 .dnum:focus-visible{outline:2px solid var(--focus);outline-offset:1px;background:var(--surface)}
 .dunit{color:var(--muted);font-weight:600}
 .dmarks{grid-column:3;position:relative;height:22px;margin:0 9px}
-.dmarks button{all:unset;position:absolute;top:2px;transform:translateX(-50%);cursor:pointer;font:600 11px var(--f);color:var(--muted);padding:2px 3px;border-radius:5px;white-space:nowrap}
+.dmarks button{all:unset;position:absolute;top:1px;transform:translateX(-50%);cursor:pointer;font:600 11px var(--f);color:var(--muted);padding:2px 4px;border-radius:99px;white-space:nowrap}
 .dmarks button.last{transform:translateX(-85%)}
 .dmarks button:hover{color:var(--text);background:var(--surface-2)}
-.dmarks button.on{color:var(--text);font-weight:800;box-shadow:inset 0 -2px var(--accent)}
+.dmarks button.on{background:var(--accent);color:var(--accent-text)}
+.dmarks button.on:hover{background:var(--accent);color:var(--accent-text)}
 .dmarks button:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
 .dist.compact .dnum{height:28px;width:66px;font-size:14px}
 .catdist{margin:8px 0 4px}

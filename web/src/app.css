@@ -10,7 +10,7 @@
   --accent:#1e5b8a; --accent-text:#fff; --focus:#1e5b8a;
   --sage:#a4aea7; --tick:#c4ccc8;
   --shadow:0 1px 2px rgb(8 25 33 / 8%),0 14px 34px rgb(8 25 33 / 16%);
-  --map-bg:#e8edec; --county-fill:#f5f7f6; --county-line:rgb(16 49 63 / 34%);
+  --map-bg:#e8edec; --county-fill:#f5f7f6; --county-line:rgb(16 49 63 / 70%);
   --r-ctl:10px;
   color-scheme:light;
 }
@@ -21,7 +21,7 @@
   --accent:#8ec5ea; --accent-text:#08161c; --focus:#8ec5ea;
   --sage:#5d6c68; --tick:#3a4f57;
   --shadow:0 1px 2px rgb(0 0 0 / 40%),0 14px 34px rgb(0 0 0 / 50%);
-  --map-bg:#0e1b21; --county-fill:#14252c; --county-line:rgb(255 255 255 / 30%);
+  --map-bg:#0e1b21; --county-fill:#14252c; --county-line:rgb(255 255 255 / 50%);
   color-scheme:dark;
 }
 *,*::before,*::after{box-sizing:border-box;scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--muted) 45%,transparent) transparent}
@@ -54,20 +54,20 @@ svg.i{flex:none}
 .btn-solid:hover{background:rgb(255 255 255 / 88%)}
 .nav :focus-visible,.rail :focus-visible,.plate :focus-visible{outline-color:#fff}
 
-.dock{position:absolute;left:14px;right:14px;bottom:14px;z-index:5;background:var(--surface);border:1px solid var(--border);border-radius:14px;box-shadow:var(--shadow);padding:10px 10px 8px}
-.dock .lede{margin:0 0 6px 8px;font-size:13.5px;line-height:1.35;color:var(--muted)}
+.dock{position:absolute;left:14px;right:14px;bottom:14px;z-index:5;background:var(--surface);border:1px solid var(--border);border-radius:14px;box-shadow:var(--shadow);padding:8px 8px 6px}
+.dock .lede{margin:0 0 4px 8px;font-size:13.5px;line-height:1.35;color:var(--muted)}
 .dock .lede b{color:var(--text);font-weight:800}
 .classes{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:2px;min-width:0}
-.cls{all:unset;box-sizing:border-box;cursor:pointer;display:flex;flex-direction:column;gap:2px;padding:7px 9px 6px;border-radius:10px;color:var(--muted);min-width:0}
+.cls{all:unset;box-sizing:border-box;cursor:pointer;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:2px 6px;padding:6px 9px 5px;border-radius:10px;color:var(--muted);min-width:0}
 .cls:hover{background:var(--surface-2)}
 .cls:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
-.cls .key{height:6px;border-radius:3px;margin-bottom:5px;box-shadow:0 0 0 1px var(--border);transition:opacity .2s}
-.cls .nm{font:600 12.5px/1.1 var(--f);white-space:nowrap;color:var(--text)}
+.cls .key{grid-column:1/-1;height:6px;border-radius:3px;margin-bottom:4px;box-shadow:0 0 0 1px var(--border);transition:opacity .2s}
+.cls .nm{grid-column:1/-1;font:600 12.5px/1.1 var(--f);white-space:nowrap;color:var(--text)}
 .cls .nm::before{content:"";display:inline-block;width:11px;height:11px;border:1.5px solid var(--tick);border-radius:3px;margin-right:6px;vertical-align:-1px}
 .cls[aria-pressed=true] .nm::before{background:var(--accent);border-color:var(--accent);box-shadow:inset 0 0 0 2px var(--surface)}
 .cls .mi{font:800 17px/1.15 var(--f);color:var(--text);letter-spacing:-.01em}
 .cls .mi small{font:600 12px var(--f);color:var(--muted);margin-left:3px}
-.cls .sh{font-size:12px;color:var(--muted)}
+.cls .sh{font-size:12px;color:var(--muted);text-align:right}
 .cls[aria-pressed=false]{opacity:.5}
 .cls[aria-pressed=false] .key{opacity:.35}
 
@@ -326,3 +326,40 @@ dialog ul{margin:4px 0;padding-left:20px}
 .thumb .none{position:absolute;inset:0;background:repeating-linear-gradient(45deg,transparent 0 6px,var(--border) 6px 7px)}
 .bm-pop button[aria-checked=true] .thumb{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
 .thumb em{position:absolute;right:5px;top:5px;z-index:1;display:grid;place-items:center;width:18px;height:18px;border-radius:50%;background:var(--accent);color:#fff}
+
+/* loading and error screen: the real layout with placeholders */
+.boot .nav{grid-template-columns:1fr}
+.boot-map{position:relative;display:grid;place-items:center;background:var(--map-bg);padding:24px}
+.boot-card{max-width:340px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:8px;color:var(--muted)}
+.boot-card h2{margin:6px 0 0;font:800 18px var(--f);color:var(--text)}
+.boot-card p{margin:0;font-size:14px;line-height:1.45}
+.boot-card code{font:12px/1.3 ui-monospace,Consolas,monospace;color:var(--muted);background:var(--surface-2);border:1px solid var(--border);border-radius:8px;padding:6px 8px;word-break:break-word}
+.boot-card .btn-solid{margin-top:8px;background:var(--accent);color:#fff;border:0;border-radius:10px;height:38px;padding:0 16px;font:700 14px var(--f);cursor:pointer}
+.spin{width:30px;height:30px;border-radius:50%;border:3px solid var(--border);border-top-color:var(--accent);animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.sk-block,.sk-row{padding:18px 22px;display:flex;flex-direction:column;gap:10px;border-bottom:1px solid var(--border)}
+.sk{display:block;height:14px;border-radius:7px;background:linear-gradient(90deg,var(--surface-2) 25%,var(--border) 50%,var(--surface-2) 75%);background-size:200% 100%;animation:shimmer 1.4s ease-in-out infinite}
+.sk.thin{height:8px}.w40{width:40%}.w55{width:55%}.w70{width:70%}.w80{width:80%}.w90{width:90%}.w100{width:100%}
+@keyframes shimmer{from{background-position:100% 0}to{background-position:-100% 0}}
+@media (max-width:1180px){.boot .panel{display:none}.boot .screen{grid-template-columns:1fr}}
+.boot[aria-busy=false] .sk{animation:none;opacity:.5}
+
+/* score panel polish: chevron, name and eye share one centered row, and the eye sits over the weight chip in the same 34px column */
+.cat-top{grid-template-columns:22px minmax(0,1fr) 34px;gap:8px;align-items:center;padding:12px 22px 4px}
+.cat-top .chev{margin-top:0}
+.cname{display:flex;align-items:center;gap:7px;padding-top:0;font:700 14px/1.25 var(--f)}
+.cname .cdot{flex:none;width:8px;height:8px;border-radius:3px;box-shadow:0 0 0 1px rgb(0 0 0 / 12%)}
+.cat-top .eye.sm{width:34px;height:30px}
+.cat-ctl{padding-bottom:12px}
+.lrow{grid-template-columns:minmax(0,1fr) 34px}
+.lrow .eye.sm{width:34px}
+.lrow .opa{grid-column:1 / 3}
+.cat:hover > .cat-top .cname{color:var(--text)}
+.cat.open{background:color-mix(in srgb,var(--surface-2) 45%,transparent)}
+.cat-body{padding-bottom:14px}
+
+/* the weight chip is also a number field: same look, a border on hover and focus shows it can be typed in */
+input.wval{box-sizing:border-box;width:34px;height:30px;padding:0;border:1px solid transparent;color:var(--text);appearance:textfield;-moz-appearance:textfield;cursor:text}
+input.wval::-webkit-outer-spin-button,input.wval::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+input.wval:hover{border-color:var(--border)}
+input.wval:focus-visible{outline:2px solid var(--focus);outline-offset:1px;background:var(--surface)}

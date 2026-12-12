@@ -1,5 +1,6 @@
 import type { Map as MlMap } from 'maplibre-gl';
-import { BIN_NAMES, CAT_COL, FT_PER_MILE, MODE_SHORT } from './constants';
+import { BASEMAPS, BIN_NAMES, CAT_COL, FT_PER_MILE, MODE_SHORT } from './constants';
+import logoUrl from '../assets/wfrc-white.png';
 import { app } from './app.svelte';
 import { toast } from './ui.svelte';
 
@@ -57,16 +58,31 @@ async function basemapImage(map: MlMap): Promise<string | null> {
   const hidden = map.getStyle().layers.filter((l) => !keep(l.id) && map.getLayoutProperty(l.id, 'visibility') !== 'none').map((l) => l.id);
   if (!map.getStyle().layers.some((l) => l.id.startsWith('bm_'))) return null;
   hidden.forEach((id) => map.setLayoutProperty(id, 'visibility', 'none'));
+  // drawn at 3x the pixel ratio (at least) so roads and labels stay sharp when the SVG or PNG is enlarged; the cap keeps the canvas allowed
+  const prev = map.getPixelRatio(), box = map.getCanvas().getBoundingClientRect();
+  map.setPixelRatio(Math.max(1, Math.min(3, 6000 / Math.max(box.width, box.height))));
   try {
-    await new Promise((r) => { map.once('idle', r); map.triggerRepaint(); });
+    await new Promise<void>((r) => { const t = setTimeout(r, 20000); map.once('idle', () => { clearTimeout(t); r(); }); map.triggerRepaint(); });
     return await new Promise<string>((r) => { map.once('render', () => r(map.getCanvas().toDataURL('image/png'))); map.triggerRepaint(); });
   } finally {
+    map.setPixelRatio(prev);
     hidden.forEach((id) => map.setLayoutProperty(id, 'visibility', 'visible'));
   }
 }
 
-export async function exportMapSvg(map: MlMap) {
+/** An image file as a data URL, so it travels inside the SVG. */
+async function toDataUrl(url: string): Promise<string | null> {
+  try {
+    const b = await (await fetch(url)).blob();
+    return await new Promise((r) => { const f = new FileReader(); f.onload = () => r(String(f.result)); f.readAsDataURL(b); });
+  } catch { return null; }
+}
+
+/** Builds the SVG text of the current map view. */
+async function buildSvg(map: MlMap): Promise<{ svg: string; W: number; H: number }> {
   const basemap = await basemapImage(map);
+  // the layers were hidden for one frame to read the basemap; wait for a frame that draws them again, or the queries below find nothing
+  await new Promise<void>((r) => { map.once('idle', () => r()); map.triggerRepaint(); });
   const d = app.data!, sc = app.scores!, pal = app.palette;
   const cv = map.getCanvas(), W = cv.clientWidth, H = cv.clientHeight;
   const P = (c: number[]) => { const q = map.project(c as [number, number]); return `${Math.round(q.x * 10) / 10} ${Math.round(q.y * 10) / 10}`; };
@@ -82,12 +98,12 @@ export async function exportMapSvg(map: MlMap) {
     }
   };
   const z = map.getZoom(), lw = z < 9 ? 2 : z < 11 ? 2.8 : z < 13 ? 4 : 5.5, pr = z < 9 ? 4 : z < 12 ? 5 : 7;
-  let s = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="Overpass, Segoe UI, sans-serif">`;
-  s += `<title>2027 RTP environmental impact</title><rect width="${W}" height="${H}" fill="${css('--map-bg')}"/>`;
+  let s = `<rect width="${W}" height="${H}" fill="${css('--map-bg')}"/>`;
   if (basemap) s += `<image id="basemap" href="${basemap}" x="0" y="0" width="${W}" height="${H}"/>`;
-  s += `<g fill="${basemap ? 'none' : css('--county-fill')}" stroke="${css('--county-line')}" stroke-width="1" stroke-linejoin="round"${basemap ? ' stroke-opacity=".7"' : ''}>`;
-  for (const f of d.counties.features) s += `<path d="${path(f.geometry)}" fill-rule="evenodd"/>`;
-  s += '</g>';
+  if (!basemap) s += `<path d="${d.counties.features.map((f) => path(f.geometry)).join('')}" fill="${css('--county-fill')}" fill-rule="evenodd"/>`;
+  // the same dashed white line on a soft dark one as on the screen
+  const borders = d.countyLines.features.map((f) => path(f.geometry)).join('');
+  s += `<g fill="none" stroke-linejoin="round"><path d="${borders}" stroke="#0b1f29" stroke-opacity=".55" stroke-width="3.2"/><path d="${borders}" stroke="#ffffff" stroke-opacity=".95" stroke-width="1.5" stroke-dasharray="4.5 3"/></g>`;
 
   for (const l of d.layers) {
     if (!app.shown[l.layer] || !map.getLayer('L_' + l.layer + '_fill')) continue;
@@ -121,16 +137,84 @@ export async function exportMapSvg(map: MlMap) {
   for (let b = 5; b >= 0; b--) if (points[b].length) s += `<g fill="${pal[b]}" stroke="${css('--surface')}" stroke-width="1.5">${points[b].join('')}</g>`;
   s += '</g>';
 
-  const { ft, total } = app.classFeet, lx = 16, lh = 6 * 22 + 34, ly = H - 16 - lh;
-  s += `<g id="legend" transform="translate(${lx} ${ly})"><rect width="196" height="${lh}" rx="10" fill="${css('--surface')}" stroke="${css('--border')}"/><text x="14" y="23" font-size="13" font-weight="800" fill="${css('--text')}">Impact on 2027 RTP projects</text>`;
+  // scale bar, bottom left of the map
+  const lat = map.getCenter().lat, mPerPx = (78271.517 * Math.cos((lat * Math.PI) / 180)) / 2 ** z;
+  const miPerPx = mPerPx / 1609.344, nice = [0.25, 0.5, 1, 2, 5, 10, 20, 50].filter((m) => m / miPerPx <= 130).pop() ?? 0.25;
+  const sbW = nice / miPerPx, sbY = H - 22;
+  s += `<g id="scalebar"><rect x="12" y="${sbY - 16}" width="${sbW + 28}" height="32" rx="6" fill="${css('--surface')}" fill-opacity=".88"/>`
+    + `<path d="M26 ${sbY + 3}v5h${sbW}v-5" fill="none" stroke="${css('--text')}" stroke-width="1.5"/>`
+    + `<text x="26" y="${sbY - 3}" font-size="11" font-weight="600" fill="${css('--text')}">${nice} mi</text></g>`;
+
+  // 1. page: header band with the logo, the map (clipped), a footer with the legend and the settings behind the picture
+  const HEAD = 66, FOOT = 134, TOTAL = H + HEAD + FOOT, { ft, total } = app.classFeet, mi = (x: number) => x / FT_PER_MILE;
+  const top = mi(ft[0] + ft[1] + ft[2]), fmt = (x: number) => x.toLocaleString('en-US', { maximumFractionDigits: x < 10 ? 1 : 0 });
+  const bmk = BASEMAPS.find((b) => b.id === app.basemap);
+  const credit = !bmk || bmk.id === 'none' ? '' : bmk.ugrc ? 'Basemap \u00A9 UGRC (Utah AGRC)' : bmk.attribution ?? 'Basemap \u00A9 OpenFreeMap \u00A9 OpenMapTiles, data from OpenStreetMap';
+  const cats = d.categories.filter((c) => app.cat[c.category].weight !== c.default_weight);
+  const buffers = new Set(d.categories.map((c) => app.cat[c.category].buffer));
+  const settings = `Search distance ${buffers.size === 1 ? [...buffers][0] + ' ft' : 'varies by category'}. ` + (cats.length ? 'Weights changed: ' + cats.map((c) => `${c.name} ${app.cat[c.category].weight}`).join(', ') + '.' : 'All category weights at their defaults.');
+  const ink = css('--text'), muted = css('--muted'), hair = css('--border'), face = css('--surface'), frame = css('--frame') || '#10313f';
+  const logo = await toDataUrl(logoUrl);
+  let o = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${TOTAL}" viewBox="0 0 ${W} ${TOTAL}" font-family="Overpass, 'Segoe UI', Arial, sans-serif">`;
+  o += `<title>2027 RTP environmental impact and resiliency</title><defs><clipPath id="mapclip"><rect width="${W}" height="${H}"/></clipPath></defs>`;
+  o += `<rect width="${W}" height="${TOTAL}" fill="${face}"/>`;
+  // header
+  o += `<rect width="${W}" height="${HEAD}" fill="${frame}"/>`;
+  if (logo) o += `<image href="${logo}" x="18" y="14" width="${Math.round(38 * 530 / 300)}" height="38"/>`;
+  const tx = 18 + Math.round(38 * 530 / 300) + 16;
+  o += `<text x="${tx}" y="31" font-size="19" font-weight="800" fill="#ffffff">Environmental impact and resiliency</text>`;
+  o += `<text x="${tx}" y="50" font-size="12" fill="#ffffff" fill-opacity=".72">2027 Regional Transportation Plan projects scored by how close they come to environmental and social features</text>`;
+  // map
+  o += `<g transform="translate(0 ${HEAD})"><g clip-path="url(#mapclip)">${s}</g></g>`;
+  // footer
+  const fy = HEAD + H;
+  o += `<line x1="0" x2="${W}" y1="${fy + .5}" y2="${fy + .5}" stroke="${hair}"/>`;
+  o += `<text x="18" y="${fy + 30}" font-size="14" font-weight="800" fill="${ink}">${top.toFixed(1)} of ${Math.round(mi(total)).toLocaleString('en-US')} miles of project lines score medium-high or higher</text>`;
+  // one stacked bar shows the share of every class at a glance, the columns below give the numbers
+  const bw = W - 36;
+  o += `<clipPath id="barclip"><rect x="18" y="${fy + 42}" width="${bw}" height="10" rx="5"/></clipPath><g clip-path="url(#barclip)"><rect x="18" y="${fy + 42}" width="${bw}" height="10" fill="${hair}"/>`;
+  let acc = 18;
+  BIN_NAMES.forEach((_, b) => { const w = total ? (ft[b] / total) * bw : 0; o += `<rect x="${acc}" y="${fy + 42}" width="${w}" height="10" fill="${pal[b]}"/>`; acc += w; });
+  o += '</g>';
+  const colW = bw / 6;
   BIN_NAMES.forEach((n, b) => {
-    const y = 40 + b * 22;
-    s += `<rect x="14" y="${y - 9}" width="14" height="10" rx="2" fill="${pal[b]}" stroke="${css('--border')}"/><text x="36" y="${y}" font-size="12" fill="${css('--text')}">${n}</text><text x="182" y="${y}" font-size="12" text-anchor="end" fill="${css('--muted')}">${(ft[b] / FT_PER_MILE).toFixed(b < 2 ? 1 : 0)} mi</text>`;
+    const x = 18 + b * colW;
+    o += `<rect x="${x}" y="${fy + 70}" width="10" height="10" rx="3" fill="${pal[b]}" stroke="${hair}" stroke-width=".6"/>`
+      + `<text x="${x + 16}" y="${fy + 79}" font-size="12" font-weight="700" fill="${ink}">${n}</text>`
+      + `<text x="${x}" y="${fy + 99}" font-size="15" font-weight="800" fill="${ink}">${fmt(mi(ft[b]))}<tspan font-size="11" font-weight="400" fill="${muted}"> mi, ${total ? Math.round((ft[b] / total) * 100) : 0}%</tspan></text>`;
   });
-  s += '</g>';
-  s += `<text x="${W - 12}" y="${H - 12}" font-size="11" text-anchor="end" fill="${css('--muted')}">WFRC 2027 RTP. Search distance ${app.buffer} ft.${total ? '' : ''}</text></svg>`;
-  download('rtp-2027-environmental-impact-map.svg', s, 'image/svg+xml');
+  o += `<text x="18" y="${fy + 123}" font-size="10.5" fill="${muted}">${esc(settings)}</text>`;
+  o += `<text x="${W - 18}" y="${fy + 123}" font-size="10.5" text-anchor="end" fill="${muted}">${esc(credit)}${credit ? '. ' : ''}WFRC, ${new Date().getFullYear()}</text>`;
+  s = o + '</svg>';
+  return { svg: s, W, H: TOTAL };
+}
+
+export async function exportMapSvg(map: MlMap) {
+  const { svg } = await buildSvg(map);
+  download('rtp-2027-environmental-impact-map.svg', svg, 'image/svg+xml');
   toast('Saved the current map view as SVG');
+}
+
+/** The same picture as a PNG at twice the screen size (the SVG is drawn onto a canvas). */
+export async function exportMapPng(map: MlMap) {
+  const { svg, W, H } = await buildSvg(map);
+  const img = new Image();
+  const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+  try {
+    await new Promise<void>((res, rej) => { img.onload = () => res(); img.onerror = () => rej(new Error('image')); img.src = url; });
+    const k = 2, cv = document.createElement('canvas');
+    cv.width = W * k; cv.height = H * k;
+    const ctx = cv.getContext('2d')!;
+    ctx.drawImage(img, 0, 0, cv.width, cv.height);
+    const blob = await new Promise<Blob | null>((r) => cv.toBlob(r, 'image/png'));
+    if (!blob) throw new Error('png');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = 'rtp-2027-environmental-impact-map.png';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    toast('Saved the current map view as PNG');
+  } catch { toast('Could not make the PNG. Try the SVG instead.'); }
+  finally { URL.revokeObjectURL(url); }
 }
 
 export { MODE_SHORT };

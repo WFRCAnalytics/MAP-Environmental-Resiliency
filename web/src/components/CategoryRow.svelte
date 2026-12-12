@@ -1,6 +1,7 @@
 <script lang="ts">
   import { app } from '../lib/app.svelte';
   import type { Category } from '../lib/types';
+  import { CAT_COL } from '../lib/constants';
   import Icon from './Icon.svelte';
 
   let { c }: { c: Category } = $props();
@@ -17,15 +18,19 @@
 <li class="cat" class:open>
   <div class="cat-top">
     <button class="chev" aria-expanded={open} aria-label="Details for {c.name}" onclick={() => (app.openCats[c.category] = !open)}><Icon name="chev" size={14} /></button>
-    <div class="cname">{c.name}</div>
+    <div class="cname"><i class="cdot" style="background:{CAT_COL[c.category]}" aria-hidden="true"></i><span>{c.name}</span></div>
     <button class="eye sm" aria-pressed={allShown} data-tip="Show or hide this category's layers on the map" aria-label="Show all {c.name} layers on the map"
             onclick={() => layers.forEach((l) => (app.shown[l] = !allShown))}><Icon name="eye" size={16} /></button>
   </div>
   <div class="cat-ctl">
     <span></span>
-    <input type="range" class="rng" min="0" max="10" step="1" value={st.weight} style="--p:{st.weight * 10}%" aria-label="Weight of {c.name}"
+    <input type="range" class="rng" min="0" max="10" step="1" value={st.weight} style="--p:{st.weight * 10}%" aria-label="Weight of {c.name}, slider"
            oninput={(e) => (st.weight = +e.currentTarget.value)} />
-    <span class="wval">{st.weight}</span>
+    <input class="wval" type="number" inputmode="numeric" min="0" max="10" step="1" value={st.weight} aria-label="Weight of {c.name}, 0 to 10"
+           onfocus={(e) => e.currentTarget.select()}
+           oninput={(e) => { const v = e.currentTarget.valueAsNumber; if (Number.isFinite(v)) st.weight = Math.min(10, Math.max(0, Math.round(v))); }}
+           onchange={(e) => { e.currentTarget.value = String(st.weight); }}
+           onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
   </div>
   {#if open}
     <div class="cat-body" style="display:block">

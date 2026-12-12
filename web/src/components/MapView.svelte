@@ -7,7 +7,7 @@
   import { DATA_URL } from '../lib/data';
   import { CAT_COL, BIN_NAMES, MODE_SHORT, BASEMAPS } from '../lib/constants';
   import { showTip, hideTip, toast } from '../lib/ui.svelte';
-  import { exportMapSvg } from '../lib/exporters';
+  import { exportMapSvg, exportMapPng } from '../lib/exporters';
   import ClassDock from './ClassDock.svelte';
   import BasemapPicker from './BasemapPicker.svelte';
 
@@ -42,6 +42,7 @@
   }
 
   export function svg() { return exportMapSvg(map); }
+  export function png() { return exportMapPng(map); }
 
   /** class color by the feature-state "bin"; 6 = not drawn */
   function binColor(): maplibregl.ExpressionSpecification {
@@ -73,29 +74,36 @@
     map.on('moveend', () => { const c = map.getCenter(); app.view = { center: [c.lng, c.lat], zoom: map.getZoom() }; });
     map.on('load', () => {
       map.addSource('counties', { type: 'geojson', data: d.counties });
-      // outside the seven counties the basemap fades out step by step: five stacked veils, each over a wider ring (see 3_export.qmd)
+      // outside the seven counties the basemap fades out step by step: sixteen stacked veils, each over a wider ring (see 3_export.qmd)
       map.addSource('fade', { type: 'geojson', data: d.fade });
       d.fade.features.forEach((f, i) => map.addLayer({ id: 'fade-' + i, type: 'fill', source: 'fade', filter: ['==', ['get', 'd_km'], f.properties!.d_km],
-        paint: { 'fill-color': css('--map-bg'), 'fill-opacity': 0.22 } }));
+        paint: { 'fill-color': css('--map-bg'), 'fill-opacity': 0.07 } }));
       map.addLayer({ id: 'county-fill', type: 'fill', source: 'counties', paint: { 'fill-color': css('--county-fill') } });
-      map.addLayer({ id: 'county-line', type: 'line', source: 'counties', paint: { 'line-color': css('--county-line'), 'line-width': 1 } });
+      // county borders, a dashed white line over a soft dark one: it reads on light, dark, colorful and satellite basemaps alike
+      // (one merged line network, so a shared border is drawn once)
+      map.addSource('county-lines', { type: 'geojson', data: d.countyLines });
+      map.addLayer({ id: 'county-casing', type: 'line', source: 'county-lines', layout: { 'line-join': 'round' }, paint: { 'line-color': '#0b1f29', 'line-opacity': 0.55, 'line-width': 3.2, 'line-blur': 0.8 } });
+      map.addLayer({ id: 'county-line', type: 'line', source: 'county-lines', layout: { 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-opacity': 0.95, 'line-width': 1.5, 'line-dasharray': [3, 2] } });
       map.addSource('segs', { type: 'vector', url: 'pmtiles://' + DATA_URL + 'segments.pmtiles', promoteId: { segments: 'seg_id' } });
       const wide: maplibregl.ExpressionSpecification = ['interpolate', ['linear'], ['zoom'], 7, 1.8, 11, 2.8, 14, 5];
       const selFilter: maplibregl.FilterSpecification = ['==', ['get', 'plan_id'], ''];
-      // a selected project: a surface-colored casing under an accent line, both under the colored pieces
-      map.addLayer({ id: 'sel-casing', type: 'line', source: 'segs', 'source-layer': 'segments', filter: selFilter, layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: { 'line-color': css('--surface'), 'line-width': ['interpolate', ['linear'], ['zoom'], 7, 8, 14, 16] } });
-      map.addLayer({ id: 'sel-line', type: 'line', source: 'segs', 'source-layer': 'segments', filter: selFilter, layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: { 'line-color': css('--accent'), 'line-width': ['interpolate', ['linear'], ['zoom'], 7, 5, 14, 11] } });
       // a thin halo keeps the colored pieces legible on any basemap
       map.addLayer({ id: 'seg-halo', type: 'line', source: 'segs', 'source-layer': 'segments', filter: ['==', ['geometry-type'], 'LineString'], layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: { 'line-color': css('--surface'), 'line-opacity': ['case', ['==', ['coalesce', ['feature-state', 'bin'], 6], 6], 0, 0.8], 'line-width': ['interpolate', ['linear'], ['zoom'], 7, 3.6, 11, 5, 14, 8] } });
       map.addLayer({ id: 'seg-line', type: 'line', source: 'segs', 'source-layer': 'segments', filter: ['==', ['geometry-type'], 'LineString'],
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: { 'line-color': binColor(), 'line-opacity': binOpacity, 'line-width': ['interpolate', ['linear'], ['zoom'], 7, 1.8, 11, 2.8, 14, 5] } });
+      // the selected project sits above the others: an ink casing a few pixels wider than its pieces, then the same classed pieces, thicker
+      const round = { 'line-cap': 'round', 'line-join': 'round' } as const;
+      map.addLayer({ id: 'sel-casing', type: 'line', source: 'segs', 'source-layer': 'segments', filter: selFilter, layout: round,
+        paint: { 'line-color': css('--text'), 'line-opacity': 0.85, 'line-width': ['interpolate', ['linear'], ['zoom'], 7, 7, 11, 9.5, 14, 13] } });
+      map.addLayer({ id: 'sel-seg', type: 'line', source: 'segs', 'source-layer': 'segments', filter: selFilter, layout: round,
+        paint: { 'line-color': binColor(), 'line-opacity': binOpacity, 'line-width': ['interpolate', ['linear'], ['zoom'], 7, 3.5, 11, 5, 14, 8] } });
       map.addLayer({ id: 'seg-pt', type: 'circle', source: 'segs', 'source-layer': 'segments', filter: ['==', ['geometry-type'], 'Point'],
         paint: { 'circle-color': binColor(), 'circle-opacity': binOpacity, 'circle-stroke-color': css('--surface'), 'circle-stroke-width': 1,
           'circle-stroke-opacity': binOpacity, 'circle-radius': ['interpolate', ['linear'], ['zoom'], 7, 2.8, 14, 6.5] } });
+      map.addLayer({ id: 'sel-pt', type: 'circle', source: 'segs', 'source-layer': 'segments', filter: ['all', ['==', ['geometry-type'], 'Point'], ['==', ['get', 'plan_id'], '']],
+        paint: { 'circle-color': 'rgba(0,0,0,0)', 'circle-stroke-color': css('--text'), 'circle-stroke-width': 2, 'circle-radius': ['interpolate', ['linear'], ['zoom'], 7, 6, 14, 11] } });
       loading = false; ready = true;
     });
 
@@ -146,10 +154,9 @@
     queueMicrotask(() => {   // the page's CSS variables change first (App.svelte)
       map.setPaintProperty('bg', 'background-color', css('--map-bg'));
       map.setPaintProperty('county-fill', 'fill-color', css('--county-fill'));
-      for (let i = 0; i < d.fade.features.length; i++) map.setPaintProperty('fade-' + i, 'fill-color', css('--map-bg'));
-      map.setPaintProperty('county-line', 'line-color', css('--county-line'));
-      map.setPaintProperty('sel-casing', 'line-color', css('--surface'));
-      map.setPaintProperty('sel-line', 'line-color', css('--accent'));
+      map.setPaintProperty('sel-casing', 'line-color', css('--text'));
+      map.setPaintProperty('sel-pt', 'circle-stroke-color', css('--text'));
+      map.setPaintProperty('sel-seg', 'line-color', binColor());
       map.setPaintProperty('seg-halo', 'line-color', css('--surface'));
       map.setPaintProperty('seg-line', 'line-color', binColor());
       map.setPaintProperty('seg-pt', 'circle-color', binColor());
@@ -162,7 +169,7 @@
     added.add(key);
     const col = CAT_COL[d.layerCat[key]], op = app.opacity[key], src = 'L_' + key;
     map.addSource(src, { type: 'vector', url: 'pmtiles://' + DATA_URL + 'layers/' + key + '.pmtiles' });
-    const before = 'sel-casing';
+    const before = 'seg-halo';
     map.addLayer({ id: src + '_fill', type: 'fill', source: src, 'source-layer': key, filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': col, 'fill-opacity': op * 0.5 } }, before);
     map.addLayer({ id: src + '_line', type: 'line', source: src, 'source-layer': key, filter: ['!=', ['geometry-type'], 'Point'], paint: { 'line-color': col, 'line-opacity': op, 'line-width': ['interpolate', ['linear'], ['zoom'], 7, 0.7, 14, 1.8] } }, before);
     map.addLayer({ id: src + '_pt', type: 'circle', source: src, 'source-layer': key, filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-color': col, 'circle-opacity': op, 'circle-radius': ['interpolate', ['linear'], ['zoom'], 7, 3, 14, 6], 'circle-stroke-width': 0.8, 'circle-stroke-color': css('--surface') } }, before);
@@ -222,14 +229,18 @@
       bmSources.push('bm_raster'); bmLayers.push('bm_raster');
     }
     map.setPaintProperty('county-fill', 'fill-opacity', style || b.tiles ? 0 : 1);
+    // the veils fade the basemap toward its own land color, so they suit light, dark and satellite alike
+    const veil = b.id === 'none' ? css('--map-bg') : b.id === 'esri-sat' ? '#26332b' : b.swatch;
+    for (let i = 0; i < d.fade.features.length; i++) map.setPaintProperty('fade-' + i, 'fill-color', veil);
   }
   $effect(() => { if (ready) applyBasemap(app.basemap); });
 
-  // the selected project gets a dark casing
+  // the selected project: filter its casing and thicker classed pieces
   $effect(() => {
     if (!ready) return;
     const id = app.selected === null ? '' : d.projects[app.selected].id;
-    for (const l of ['sel-casing', 'sel-line']) map.setFilter(l, ['==', ['get', 'plan_id'], id]);
+    for (const l of ['sel-casing', 'sel-seg']) map.setFilter(l, ['==', ['get', 'plan_id'], id]);
+    map.setFilter('sel-pt', ['all', ['==', ['geometry-type'], 'Point'], ['==', ['get', 'plan_id'], id]]);
   });
 
   // zoom requests

@@ -3,7 +3,7 @@
   import { exportPiecesCsv, exportProjectsCsv } from '../lib/exporters';
   import Icon from './Icon.svelte';
 
-  let { svg }: { svg: () => void | Promise<void> } = $props();
+  let { svg, png }: { svg: () => void | Promise<void>; png: () => void | Promise<void> } = $props();
   function run(f: () => void | Promise<void>) { app.exportOpen = false; f(); }
 </script>
 
@@ -11,6 +11,7 @@
 <div class="menu" role="menu" aria-label="Export" tabindex="-1" onkeydown={(e) => e.key === 'Escape' && (app.exportOpen = false)}>
   <h4>Export what you see</h4>
   <button role="menuitem" onclick={() => run(svg)}><Icon name="image" size={19} /><b>Map as SVG</b><span>Vector image of the current view with the same background, counties, layers and legend.</span></button>
+  <button role="menuitem" onclick={() => run(png)}><Icon name="image" size={19} /><b>Map as PNG</b><span>The same view as a picture at twice the screen size, ready for slides and documents.</span></button>
   <h4>Export the results</h4>
   <button role="menuitem" onclick={() => run(exportPiecesCsv)}><Icon name="file" size={19} /><b>Scored pieces (CSV)</b><span>Every piece with its score, class and the layers within each category's distance.</span></button>
   <button role="menuitem" onclick={() => run(exportProjectsCsv)}><Icon name="chart" size={19} /><b>Project summary (CSV)</b><span>One row per project with the miles in each class.</span></button>

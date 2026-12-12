@@ -7,9 +7,17 @@
     <link rel="icon" type="image/png" href="%BASE_URL%favicon-light.png" media="(prefers-color-scheme: light)" />
     <link rel="icon" type="image/png" href="%BASE_URL%favicon-dark.png" media="(prefers-color-scheme: dark)" />
     <title>Environmental Impact and Resiliency - 2027 RTP</title>
+    <style>
+      /* shown until the app script has loaded and mounted */
+      html, body { margin: 0; height: 100%; background: #10313f; }
+      #prestart { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; color: #fff; font: 700 16px/1.3 system-ui, "Segoe UI", sans-serif; }
+      #prestart i { width: 30px; height: 30px; border-radius: 50%; border: 3px solid rgb(255 255 255 / 25%); border-top-color: #fff; animation: ps 0.8s linear infinite; }
+      @keyframes ps { to { transform: rotate(360deg); } }
+      @media (prefers-reduced-motion: reduce) { #prestart i { animation: none; } }
+    </style>
   </head>
   <body>
-    <div id="app"></div>
+    <div id="app"><div id="prestart" role="status"><i aria-hidden="true"></i>Loading the map</div></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

@@ -13,7 +13,7 @@ export interface Segments {
 }
 export interface Data {
   categories: Category[]; layers: Layer[]; config: Config; projects: Project[];
-  counties: GeoJSON.FeatureCollection; fade: GeoJSON.FeatureCollection; seg: Segments;
+  counties: GeoJSON.FeatureCollection; fade: GeoJSON.FeatureCollection; countyLines: GeoJSON.FeatureCollection; seg: Segments;
   segIndex: Map<string, number>;
   layersByCat: Record<string, string[]>; layerName: Record<string, string>; layerCat: Record<string, string>;
 }

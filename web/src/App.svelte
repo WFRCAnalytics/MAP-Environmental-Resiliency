@@ -4,6 +4,7 @@
   import { onMount } from 'svelte';
   import { app } from './lib/app.svelte';
   import { loadData } from './lib/data';
+  import Loading from './components/Loading.svelte';
   import Nav from './components/Nav.svelte';
   import ScorePanel from './components/ScorePanel.svelte';
   import ProjectsPanel from './components/ProjectsPanel.svelte';
@@ -46,10 +47,8 @@
 
 <svelte:window onkeydown={onKey} />
 
-{#if error}
-  <p style="padding:2rem;color:#fff">Could not load the data: {error}</p>
-{:else if !app.data}
-  <p style="padding:2rem;color:#fff;font:600 15px var(--f)">Loading scores</p>
+{#if error || !app.data}
+  <Loading {error} />
 {:else}
   <div class="app">
     <Nav />
@@ -60,7 +59,7 @@
     </div>
   </div>
   {#if app.searchOpen}<SearchPopover />{/if}
-  {#if app.exportOpen}<ExportMenu svg={() => map?.svg()} />{/if}
+  {#if app.exportOpen}<ExportMenu svg={() => map?.svg()} png={() => map?.png()} />{/if}
   <MethodsDialog />
 {/if}
 <Tooltip />

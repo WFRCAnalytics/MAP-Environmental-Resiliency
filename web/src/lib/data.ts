@@ -19,12 +19,13 @@ async function parquet(name: string): Promise<Record<string, any>[]> {
 
 /** Loads everything the scoring needs: small JSON, two Parquet tables, and the county outlines. */
 export async function loadData(): Promise<Data> {
-  const [categories, layers, config, counties, fade, projRows, segRows] = await Promise.all([
+  const [categories, layers, config, counties, fade, countyLines, projRows, segRows] = await Promise.all([
     json<Category[]>('categories.json'),
     json<Layer[]>('layers.json'),
     json<Config>('config.json'),
     json<GeoJSON.FeatureCollection>('counties.geojson'),
     json<GeoJSON.FeatureCollection>('fade.geojson'),
+    json<GeoJSON.FeatureCollection>('county_lines.geojson'),
     parquet('projects.parquet'),
     parquet('segments.parquet'),
   ]);
@@ -66,7 +67,7 @@ export async function loadData(): Promise<Data> {
     layerCat[l.layer] = l.category;
   }
   return {
-    categories, layers, config, projects, counties, fade, seg,
+    categories, layers, config, projects, counties, fade, countyLines, seg,
     segIndex: new Map(seg.id.map((id, i) => [id, i])),
     layersByCat, layerName, layerCat,
   };

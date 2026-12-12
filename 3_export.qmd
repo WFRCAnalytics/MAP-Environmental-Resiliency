@@ -21,6 +21,7 @@ The web map scores projects in the browser, so it needs only a handful of small 
 | `projects.parquet` | one row per project: attributes, length, bounding box |
 | `segments.parquet` | one row per scoring feature: project, length, and **one distance column per layer** (feet; empty = farther than the cap) |
 | `segments.pmtiles` | the scoring features' geometry as vector tiles (PMTiles), for the map |
+| `pieces.geojson` | the same pieces as GeoJSON (WGS84), loaded only for the GIS export |
 | `layers/<key>.pmtiles` | one tile file per environmental layer, clipped to the map area, so each layer can be switched on and styled (opacity, color) on its own |
 
 # Environment Setup
@@ -48,7 +49,7 @@ DIR_TEMP = ROOT_DIR / "data" / "temp"                      # input: results of n
 DIR_OUT = ROOT_DIR / "web" / "public" / "data"             # output: what the web map loads
 DIR_OUT.mkdir(parents=True, exist_ok=True)
 
-CAP_FT = 1000                                              # same cap as 2_distance.qmd
+CAP_FT = 5280                                              # same cap as 2_distance.qmd
 DEFAULT_BUFFER_FT = 100                                    # 2023 default: a layer counts when the project is closer than this
 DEFAULT_WEIGHT = 10                                        # 2023 default category weight (0 to 10)
 DEFAULT_MAX_OUT = 4                                        # 2023 default: at most this many layers count per category
@@ -179,7 +180,7 @@ con.sql(f"""
         GROUP BY plan_id
     )
     -- 2. add the project attributes
-    SELECT p.plan_id, p.name, p.description, p.county, p.jurisdiction, p.mode, p.improvement_type, p.phase, p.cost,
+    SELECT p.plan_id, p.name, p.description, p.county, p.jurisdiction, p.mode, p.improvement_type, p.phase, p.cost, p.begin_place, p.end_place,
            e.length_miles, e.n_features,
            round(e.west, 5) AS west, round(e.south, 5) AS south, round(e.east, 5) AS east, round(e.north, 5) AS north
     FROM '{(DIR_TEMP / "rtp_projects.parquet").as_posix()}' p
@@ -291,7 +292,7 @@ Each file is written under a `.tmp` name and then renamed.
 cfg = {
     "cap_ft": CAP_FT,
     "default_buffer_ft": DEFAULT_BUFFER_FT,
-    "buffer_options_ft": [100, 200, 300, 400, 500, 600],
+    "buffer_step_ft": 50,
     "bin_lows": BIN_LOWS,
     "bin_names": ["Highest", "High", "Medium-high", "Medium", "Low", "No impact"],
     "built": pd.Timestamp.now(tz="UTC").strftime("%Y-%m-%d"),
@@ -350,12 +351,34 @@ fp_tmp.replace(fp)
 print("✅ segments.pmtiles")
 ```
 
+The same pieces are also written once as a small GeoJSON (WGS84, about 1 m precision). The app loads it only when someone chooses a GIS export, joins the
+current scores to it and saves the result for ArcGIS Pro or QGIS.
+
+```{python}
+#| label: write-pieces-geojson
+gj = DIR_OUT / "pieces.geojson"
+gj_tmp = DIR_OUT / "pieces.geojson.tmp"
+gj_tmp.unlink(missing_ok=True)
+
+con.sql(f"""
+    COPY (
+        SELECT seg_id, plan_id, ST_Transform(geom, 'EPSG:26912', 'EPSG:4326') AS geom
+        FROM '{(DIR_TEMP / "rtp_segments.parquet").as_posix()}' ORDER BY seg_id
+    ) TO '{gj_tmp.as_posix()}' (
+        FORMAT GDAL, DRIVER 'GeoJSON',
+        LAYER_CREATION_OPTIONS ('RFC7946=YES', 'COORDINATE_PRECISION=5')
+    )
+""")
+gj_tmp.replace(gj)
+print("✅ pieces.geojson", round(gj.stat().st_size / 1e6, 1), "MB")
+```
+
 ## Layer tiles
 
 Each prepared layer gets its own PMTiles file in `web/public/data/layers/`. One file per layer means the map loads a layer only when the user switches it on,
 and each layer is its own MapLibre source, so opacity and color are set per layer.
 
-The tiles are **clipped to the six counties where the projects are**, plus a margin of 1,000 ft (the distance cap), so a feature that can influence a score near a county line
+The tiles are **clipped to the six counties where the projects are**, plus a margin of one mile (the distance cap), so a feature that can influence a score near a county line
 is still drawn. The scores themselves are not affected: distances in `2_distance.qmd` were measured against the complete layers, including Utah County
 (a project at the south end of Salt Lake County can score against features in Utah County). Clipping only decides what is drawn.
 
@@ -506,6 +529,7 @@ files.sort_values("MB", ascending=False).head(10)
 
 ```{python}
 #| label: check-tiles
+fp = DIR_OUT / "segments.pmtiles"
 con.sql(f"""
     -- a feature cut by tile edges appears once per tile, so count distinct ids
     SELECT count(DISTINCT seg_id)                                                    AS features_in_tiles,

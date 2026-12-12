@@ -1,14 +1,7 @@
 {
-  "cap_ft": 1000,
+  "cap_ft": 5280,
   "default_buffer_ft": 100,
-  "buffer_options_ft": [
-    100,
-    200,
-    300,
-    400,
-    500,
-    600
-  ],
+  "buffer_step_ft": 50,
   "bin_lows": [
     0.95,
     0.85,

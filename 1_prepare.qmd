@@ -607,17 +607,17 @@ RTP = "data/remote/rtp2027"
 con.sql(f"""
     -- one row per source feature; unique key: (layer, OGC_FID)
     CREATE OR REPLACE TABLE rtp AS
-    SELECT 'transit_lines' AS layer, 'line' AS kind, OGC_FID, plan_id, name, description, county, jurisdiction, mode, improvement_type, phase, cost, geom FROM '{ROOT_DIR / RTP}/transit_lines.parquet'
+    SELECT 'transit_lines' AS layer, 'line' AS kind, OGC_FID, plan_id, name, description, county, jurisdiction, mode, improvement_type, phase, cost, begin_place, end_place, geom FROM '{ROOT_DIR / RTP}/transit_lines.parquet'
     UNION ALL
-    SELECT 'road_lines',      'line',  OGC_FID, plan_id, name, description, county, jurisdiction, mode, improvement_type, phase, cost, geom FROM '{ROOT_DIR / RTP}/road_lines.parquet'
+    SELECT 'road_lines',      'line',  OGC_FID, plan_id, name, description, county, jurisdiction, mode, improvement_type, phase, cost, begin_place, end_place, geom FROM '{ROOT_DIR / RTP}/road_lines.parquet'
     UNION ALL
-    SELECT 'at_lines',        'line',  OGC_FID, plan_id, name, description, county, jurisdiction, mode, improvement_type, phase, cost, geom FROM '{ROOT_DIR / RTP}/at_lines.parquet'
+    SELECT 'at_lines',        'line',  OGC_FID, plan_id, name, description, county, jurisdiction, mode, improvement_type, phase, cost, begin_place, end_place, geom FROM '{ROOT_DIR / RTP}/at_lines.parquet'
     UNION ALL
-    SELECT 'transit_points',  'point', OGC_FID, plan_id, name, description, county, jurisdiction, mode, improvement_type, phase, cost, geom FROM '{ROOT_DIR / RTP}/transit_points.parquet'
+    SELECT 'transit_points',  'point', OGC_FID, plan_id, name, description, county, jurisdiction, mode, improvement_type, phase, cost, begin_place, end_place, geom FROM '{ROOT_DIR / RTP}/transit_points.parquet'
     UNION ALL
-    SELECT 'road_points',     'point', OGC_FID, plan_id, name, description, county, jurisdiction, mode, improvement_type, phase, cost, geom FROM '{ROOT_DIR / RTP}/road_points.parquet'
+    SELECT 'road_points',     'point', OGC_FID, plan_id, name, description, county, jurisdiction, mode, improvement_type, phase, cost, begin_place, end_place, geom FROM '{ROOT_DIR / RTP}/road_points.parquet'
     UNION ALL
-    SELECT 'at_points',       'point', OGC_FID, plan_id, name, description, county, jurisdiction, mode, improvement_type, phase, cost, geom FROM '{ROOT_DIR / RTP}/at_points.parquet'
+    SELECT 'at_points',       'point', OGC_FID, plan_id, name, description, county, jurisdiction, mode, improvement_type, phase, cost, begin_place, end_place, geom FROM '{ROOT_DIR / RTP}/at_points.parquet'
 """)
 con.sql("SELECT layer, kind, mode, count(*) AS features, count(DISTINCT plan_id) AS plan_ids FROM rtp GROUP BY ALL ORDER BY layer")
 ```
@@ -642,7 +642,7 @@ One row per project, with the attributes the map shows. (`unique_id` is not used
 con.sql("""
     -- one row per project; unique key: plan_id
     CREATE OR REPLACE TABLE rtp_projects AS
-    SELECT plan_id, name, description, county, jurisdiction, mode, improvement_type, phase, cost
+    SELECT plan_id, name, description, county, jurisdiction, mode, improvement_type, phase, cost, begin_place, end_place
     FROM rtp
     QUALIFY row_number() OVER (PARTITION BY plan_id ORDER BY layer, OGC_FID) = 1
 """)

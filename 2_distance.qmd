@@ -15,8 +15,9 @@ measures the **shortest distance in feet**. The web map later asks "is the featu
 so the distance table is all it needs.
 
 The 2023 analysis did the same with an ArcGIS "closest" spatial join. Distances beyond a cap are not kept: a feature
-farther than the cap from a layer simply has no row for that layer. The largest search buffer in the 2023 app was 600 ft; we keep **1,000 ft** so
-the buffer range can be extended later.
+farther than the cap from a layer simply has no row for that layer. The largest search buffer in the 2023 app was 600 ft; we keep **one mile (5,280 ft)** so
+the web map can offer any search distance up to a mile, in 50 ft steps. A higher cap costs run time (about 8 minutes at one mile instead of one or two) but nothing in the app:
+the browser table grows from 0.2 MB to 0.8 MB and scoring speed does not depend on the cap.
 
 # Environment Setup
 
@@ -41,7 +42,7 @@ from layer_cache import ROOT as ROOT_DIR
 DIR_TEMP = ROOT_DIR / "data" / "temp"                      # input and output folder
 DIR_LAYERS = DIR_TEMP / "layers"                           # the 34 prepared layers (1_prepare.qmd)
 
-CAP_FT = 1000                                              # distances beyond this are not kept
+CAP_FT = 5280                                              # distances beyond this are not kept
 CAP_M = CAP_FT * 0.3048                                    # the same in meters (the data is in a metric CRS)
 MAX_VERTICES = 256                                         # polygons are cut into pieces of at most this many vertices (see below)
 ```

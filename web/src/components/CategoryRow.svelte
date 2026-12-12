@@ -13,6 +13,32 @@
   let allShown = $derived(layers.every((l) => app.shown[l]));
   let reach = $derived((app.scores?.reach[c.category] ?? 0) * 100);
   const buffers = d.config.buffer_options_ft;
+
+  // Press on a checkbox or eye and drag down the list: every row it passes gets the same new state as the first one
+  // (like painting cells). A plain click is the one-row case. Keyboard use (click with no pointer) toggles as usual.
+  let list: HTMLUListElement | undefined = $state();
+  let painting = $state(false);
+  let paint: { prop: 'counts' | 'shown'; value: boolean } | null = null;
+  let lastDown = 0;
+  function down(e: PointerEvent, prop: 'counts' | 'shown', l: string) {
+    if (e.button !== 0) return;
+    lastDown = performance.now();
+    e.preventDefault();
+    paint = { prop, value: !app[prop][l] };
+    app[prop][l] = paint.value; painting = true;
+    addEventListener('pointermove', move);
+    addEventListener('pointerup', up, { once: true });
+    addEventListener('pointercancel', up, { once: true });
+  }
+  function move(e: PointerEvent) {
+    if (!paint) return;
+    const row = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-l]');
+    if (row && list?.contains(row)) app[paint.prop][row.dataset.l!] = paint.value;
+  }
+  function up() { paint = null; painting = false; removeEventListener('pointermove', move); }
+  // a click that follows a press was already handled by the press; one without a press (keyboard) toggles here
+  const key = (e: MouseEvent, prop: 'counts' | 'shown', l: string) => { if (performance.now() - lastDown < 700) e.preventDefault(); else app[prop][l] = !app[prop][l]; };
+  const setAll = (prop: 'counts' | 'shown', v: boolean) => layers.forEach((l) => (app[prop][l] = v));
 </script>
 
 <li class="cat" class:open>
@@ -20,7 +46,7 @@
     <button class="chev" aria-expanded={open} aria-label="Details for {c.name}" onclick={() => (app.openCats[c.category] = !open)}><Icon name="chev" size={14} /></button>
     <div class="cname"><i class="cdot" style="background:{CAT_COL[c.category]}" aria-hidden="true"></i><span>{c.name}</span></div>
     <button class="eye sm" aria-pressed={allShown} data-tip="Show or hide this category's layers on the map" aria-label="Show all {c.name} layers on the map"
-            onclick={() => layers.forEach((l) => (app.shown[l] = !allShown))}><Icon name="eye" size={16} /></button>
+            onclick={() => layers.forEach((l) => (app.shown[l] = !allShown))}><Icon name={allShown ? 'eye' : 'eye-off'} size={16} /></button>
   </div>
   <div class="cat-ctl">
     <span></span>
@@ -37,21 +63,37 @@
       <p class="reachline"><b>{reach.toFixed(0)}%</b> of project pieces have a counted layer within the distance
         <span class="track"><span class="fill" style="width:{reach}%"></span></span></p>
       <div class="row2">
-        <div><span data-tip="The most layers that can count in this category for one piece.">Max out layers</span>
-          <div class="seg sm">{#each layers as _, i}<button aria-pressed={st.maxout === i + 1} onclick={() => (st.maxout = i + 1)}>{i + 1}</button>{/each}</div></div>
+        <div><span class="lbl">Max out layers <button class="help" aria-label="What is max out?" data-tip="The most layers in this category that can count for one piece. A piece near more layers than this scores the same as one near exactly this many, so a few overlapping layers cannot outweigh the rest.">?</button></span>
+          <div class="step" role="group" aria-label="Max out layers for {c.name}">
+            <button aria-label="One fewer" disabled={st.maxout <= 1} onclick={() => (st.maxout = Math.max(1, st.maxout - 1))}>&minus;</button>
+            <input type="number" inputmode="numeric" min="1" max={layers.length} step="1" value={st.maxout} aria-label="Max out layers, 1 to {layers.length}"
+                   onfocus={(e) => e.currentTarget.select()}
+                   oninput={(e) => { const v = e.currentTarget.valueAsNumber; if (Number.isFinite(v)) st.maxout = Math.min(layers.length, Math.max(1, Math.round(v))); }}
+                   onchange={(e) => { e.currentTarget.value = String(st.maxout); }} />
+            <button aria-label="One more" disabled={st.maxout >= layers.length} onclick={() => (st.maxout = Math.min(layers.length, st.maxout + 1))}>+</button>
+            <span class="of">of {layers.length} {layers.length === 1 ? 'layer' : 'layers'}</span>
+          </div></div>
         <div>Search distance, ft
           <div class="seg sm">{#each buffers as b}<button aria-pressed={st.buffer === b} onclick={() => (st.buffer = b)}>{b}</button>{/each}</div></div>
       </div>
-      <div class="lcap">Layers: checked ones count ({used} of {layers.length}), the eye draws them on the map</div>
-      <ul class="lnames">
+      <div class="lcap">Layers ({used} of {layers.length} count){#if layers.length > 2}<button class="help" aria-label="Switching several layers" data-tip="Checked layers count toward the score; the eye draws a layer on the map. Press on a checkbox or eye and drag down the list to switch several at once.">?</button>{/if}</div>
+      {#if layers.length > 1}
+        <div class="lbulk">
+          <span>Count <button onclick={() => setAll('counts', true)}>all</button><button onclick={() => setAll('counts', false)}>none</button></span>
+          <span>On map <button onclick={() => setAll('shown', true)}>all</button><button onclick={() => setAll('shown', false)}>none</button></span>
+        </div>
+      {/if}
+      <ul class="lnames" class:painting bind:this={list}>
         {#each layers as l}
-          <li><div class="lrow" class:off={!app.counts[l]}>
-            <label><input type="checkbox" bind:checked={app.counts[l]} /><span title={d.layerName[l]}>{d.layerName[l]}</span></label>
-            <button class="eye sm" aria-pressed={app.shown[l]} aria-label="Show {d.layerName[l]} on the map" onclick={() => (app.shown[l] = !app.shown[l])}><Icon name="eye" size={16} /></button>
+          <li><div class="lrow" class:off={!app.counts[l]} data-l={l}>
+            <label onpointerdown={(e) => down(e, 'counts', l)}><input type="checkbox" checked={app.counts[l]} onclick={(e) => key(e, 'counts', l)} /><span title={d.layerName[l]}>{d.layerName[l]}</span></label>
+            <button class="eye sm" aria-pressed={app.shown[l]} aria-label="Show {d.layerName[l]} on the map" onpointerdown={(e) => down(e, 'shown', l)} onclick={(e) => key(e, 'shown', l)}><Icon name={app.shown[l] ? 'eye' : 'eye-off'} size={16} /></button>
             {#if app.shown[l]}
-              <div class="opa">Opacity
-                <div class="seg sm">{#each [0.3, 0.6, 1] as o}<button aria-pressed={app.opacity[l] === o} onclick={() => (app.opacity[l] = o)}>{Math.round(o * 100)}%</button>{/each}</div>
-              </div>
+              <div class="opa"><span>Opacity</span>
+                <input type="range" class="rng" min="10" max="100" step="5" value={Math.round(app.opacity[l] * 100)} style="--p:{((Math.round(app.opacity[l] * 100) - 10) / 90) * 100}%"
+                       aria-label="Opacity of {d.layerName[l]}" oninput={(e) => (app.opacity[l] = e.currentTarget.valueAsNumber / 100)} />
+                <output>{Math.round(app.opacity[l] * 100)}%</output></div>
+
             {/if}
           </div></li>
         {/each}

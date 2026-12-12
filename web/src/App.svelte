@@ -30,10 +30,16 @@
   // When the theme is switched, a basemap that has a light/dark twin switches with it; any other stays as chosen.
   // (Only the theme triggers this, so Dark can still be picked in the light theme.)
   const TWIN: Record<string, [string, string]> = { positron: ['positron', 'dark'], dark: ['positron', 'dark'], 'ugrc-lite': ['ugrc-lite', 'ugrc-dark'], 'ugrc-dark': ['ugrc-lite', 'ugrc-dark'] };
-  let lastTheme = '';
+  // "None" follows the theme too: it becomes Dark in the dark theme and goes back to None in the light theme, unless something else was picked meanwhile.
+  let lastTheme = '', noneToDark = false;
   $effect(() => {
     const t = app.theme;
-    if (lastTheme && lastTheme !== t) { const tw = TWIN[untrack(() => app.basemap)]; if (tw) app.basemap = tw[t === 'dark' ? 1 : 0]; }
+    if (lastTheme && lastTheme !== t) {
+      const cur = untrack(() => app.basemap);
+      if (t === 'dark' && cur === 'none') { app.basemap = 'dark'; noneToDark = true; }
+      else if (t !== 'dark' && cur === 'dark' && noneToDark) { app.basemap = 'none'; noneToDark = false; }
+      else { noneToDark = false; const tw = TWIN[cur]; if (tw) app.basemap = tw[t === 'dark' ? 1 : 0]; }
+    }
     lastTheme = t;
   });
   $effect(() => { localStorage.setItem('basemap', app.basemap); });

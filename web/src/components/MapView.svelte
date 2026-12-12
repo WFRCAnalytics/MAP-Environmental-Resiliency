@@ -131,7 +131,7 @@
       showTip(
         `<div class="tt">${esc(pr.name)}</div>` +
         `<div class="sub">${esc(MODE_SHORT[pr.mode] ?? pr.mode)}${pr.county ? ', ' + esc(pr.county) : ''}</div>` +
-        `<div class="here"><i class="tk2" style="background:${app.palette[sc.bin[i]]};box-shadow:0 0 0 1px var(--border)"></i><span>This ${d.seg.kind[i] ? 'point' : 'piece'}: <b>${BIN_NAMES[sc.bin[i]]}</b>, ${Math.round(sc.share[i] * 100)}%${d.seg.kind[i] ? '' : ', ' + Math.round(d.seg.len[i]).toLocaleString() + ' ft'}</span></div>` +
+        `<div class="here"><i class="tk2" style="background:${app.palette[sc.bin[i]]};box-shadow:0 0 0 1px var(--border)"></i><span>This ${d.seg.kind[i] ? 'point' : 'piece'}: <b>${BIN_NAMES[sc.bin[i]]}</b>${d.seg.kind[i] ? '' : ', ' + Math.round(d.seg.len[i]).toLocaleString() + ' ft long'}</span></div>` +
         chart,
         r.left + e.point.x, r.top + e.point.y);
     });
@@ -197,22 +197,26 @@
     }
   });
 
-  // basemap: the layers of an OpenFreeMap style (or one raster layer) go under the county outlines.
-  // Switching removes the old ones first; the style files are fetched once.
+  // basemap: the layers of an OpenFreeMap style (or one raster layer) go under the county outlines. Only these layers change, so the
+  // project and environmental layers are never reloaded. The new basemap is added first, under the old one's place, and the old one is
+  // removed once the new one has drawn, so the map never goes blank. The style files are fetched once.
   let extraSprites: string[] = [];
-  let bmLayers: string[] = [], bmSources: string[] = [], bmToken = 0;
+  let live: { layers: string[]; sources: string[] } = { layers: [], sources: [] }, bmToken = 0;
+  const dropBasemap = (set: { layers: string[]; sources: string[] }) => {
+    for (const l of set.layers) if (map.getLayer(l)) map.removeLayer(l);
+    for (const s of set.sources) if (map.getSource(s)) map.removeSource(s);
+  };
   async function applyBasemap(id: string) {
     const token = ++bmToken;
     const b = BASEMAPS.find((x) => x.id === id)!;
     let style: any = null;
     try { style = await basemapStyle(b); } catch { toast('Could not load the basemap. Check the connection.'); return; }
     if (token !== bmToken) return;                       // a newer choice arrived while loading
-    for (const l of bmLayers) if (map.getLayer(l)) map.removeLayer(l);
-    for (const s of bmSources) if (map.getSource(s)) map.removeSource(s);
-    bmLayers = []; bmSources = [];
+    const next = { layers: [] as string[], sources: [] as string[] };
+    const pre = `bm_${token}_`;                          // exports and the veil code look for the "bm_" prefix
     if (style) {
       map.setGlyphs(style.glyphs);
-      for (const id of extraSprites) map.removeSprite(id);
+      for (const sid of extraSprites) map.removeSprite(sid);
       extraSprites = [];
       // UGRC styles carry several sprite sheets (one per service); the default one is set, the others are added by id
       const sprites: { id: string; url: string }[] = typeof style.sprite === 'string' ? [{ id: 'default', url: style.sprite }] : style.sprite ?? [];
@@ -220,21 +224,25 @@
         if (sp.id === 'default') map.setSprite(sp.url);
         else { map.addSprite(sp.id, sp.url); extraSprites.push(sp.id); }
       }
-      for (const [k, src] of Object.entries<any>(style.sources)) { map.addSource('bm_' + k, src); bmSources.push('bm_' + k); }
+      for (const [k, src] of Object.entries<any>(style.sources)) { map.addSource(pre + k, src); next.sources.push(pre + k); }
       for (const l of style.layers) {
-        const layer = { ...l, id: 'bm_' + l.id };
-        if (l.source) layer.source = 'bm_' + l.source;
+        const layer = { ...l, id: pre + l.id };
+        if (l.source) layer.source = pre + l.source;
         // roads, water and land go under the data; place names go on top of it, as in the Community Profiles map
-        map.addLayer(layer, l.type === 'symbol' ? undefined : 'fade-0'); bmLayers.push(layer.id);
+        map.addLayer(layer, l.type === 'symbol' ? undefined : 'fade-0'); next.layers.push(layer.id);
       }
       if (b.id === 'dark') {   // a scrim keeps the dark basemap quiet so the data reads first
-        map.addLayer({ id: 'bm_scrim', type: 'background', paint: { 'background-color': '#08161c', 'background-opacity': 0.38 } }, 'fade-0'); bmLayers.push('bm_scrim');
+        map.addLayer({ id: pre + 'scrim', type: 'background', paint: { 'background-color': '#08161c', 'background-opacity': 0.38 } }, 'fade-0'); next.layers.push(pre + 'scrim');
       }
     } else if (b.tiles) {
-      map.addSource('bm_raster', { type: 'raster', tiles: b.tiles, tileSize: 256, maxzoom: b.maxzoom, attribution: b.attribution });
-      map.addLayer({ id: 'bm_raster', type: 'raster', source: 'bm_raster' }, 'fade-0');
-      bmSources.push('bm_raster'); bmLayers.push('bm_raster');
+      map.addSource(pre + 'raster', { type: 'raster', tiles: b.tiles, tileSize: 256, maxzoom: b.maxzoom, attribution: b.attribution });
+      map.addLayer({ id: pre + 'raster', type: 'raster', source: pre + 'raster' }, 'fade-0');
+      next.sources.push(pre + 'raster'); next.layers.push(pre + 'raster');
     }
+    // keep the old basemap on screen until the new one has drawn (or a few seconds have passed)
+    if (style || b.tiles) await new Promise<void>((done) => { const t = setTimeout(done, 4000); map.once('idle', () => { clearTimeout(t); done(); }); });
+    if (token !== bmToken) { dropBasemap(next); return; }  // superseded while waiting: this one was never shown for long
+    dropBasemap(live); live = next;
     map.setPaintProperty('county-fill', 'fill-opacity', style || b.tiles ? 0 : 1);
     // the veils fade the basemap toward its own land color, so they suit light, dark and satellite alike
     const veil = b.id === 'none' ? css('--map-bg') : b.id === 'esri-sat' ? '#26332b' : b.swatch;

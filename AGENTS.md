@@ -91,6 +91,8 @@ Segments of 0.125 miles (660 ft from the start of each line part, the remainder 
 - **Slow distance joins:** `ST_DWithin` against big polygons (80,000 vertices) is very slow; subdivide the polygons first (`ST_Subdivide`).
 - `ST_Dump` returns a struct list: `unnest(ST_Dump(geom)) AS d` gives `d.geom` and `d.path[1]` (part number). `ST_MakeValid` can return a collection: use `ST_CollectionExtract(..., 3)` for polygons. `ST_LineSubstring` needs single LINESTRINGs.
 - **MapLibre 6 in Vite:** it has no default export (`import * as maplibregl`), and it starts its worker from `maplibre-gl-worker.mjs` (which imports `maplibre-gl-shared.mjs`) next to its own module. `vite.config.ts` excludes it from dependency pre-bundling (dev) and copies both files into `assets/` (build); without that the map is blank with "Worker failed to load".
+- **Overpass sits 0.1em high in its line box** (ascent 88%, descent 38%), so text in buttons, chips and inputs looks off-center. `app.css` declares the same font file as "Overpass Centered" with ascent 98% and descent 28% (first in `--f`), which centers capitals exactly; do not fix single controls with padding nudges.
+- **`@import` lines in `web/src/app.css` must stay first.** A browser ignores an `@import` that follows any other rule; the MapLibre stylesheet then silently drops and the scale bar and attribution fall out of the map's corner. Put new rules below the imports.
 - **Test the web app in a real browser:** headless Edge with software GL draws no map. `web/` exposes `window.__map` in dev only; a small Chrome DevTools script can read feature states, click buttons and capture exports.
 - `uv sync` + `uv run`; Quarto runs notebooks through the project's Jupyter kernel (`jupyter: python3`).
 

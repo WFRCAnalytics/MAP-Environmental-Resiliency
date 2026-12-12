@@ -4,6 +4,7 @@
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import ChevronLeft from '@lucide/svelte/icons/chevron-left';
   import Eye from '@lucide/svelte/icons/eye';
+  import EyeOff from '@lucide/svelte/icons/eye-off';
   import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
   import Sun from '@lucide/svelte/icons/sun';
   import Moon from '@lucide/svelte/icons/moon';
@@ -23,7 +24,7 @@
   import ChartColumn from '@lucide/svelte/icons/chart-column';
 
   const ICONS: Record<string, Component<any>> = {
-    chev: ChevronRight, back: ChevronLeft, eye: Eye, reset: RotateCcw, sun: Sun, moon: Moon, pin: MapPin,
+    chev: ChevronRight, back: ChevronLeft, eye: Eye, 'eye-off': EyeOff, reset: RotateCcw, sun: Sun, moon: Moon, pin: MapPin,
     cursor: MousePointer2, all: LayoutGrid, road: Road, bus: Bus, bike: Bike, search: Search, info: Info,
     download: Download, image: Image, file: FileText, chart: ChartColumn, layers: Layers, check: Check,
   };

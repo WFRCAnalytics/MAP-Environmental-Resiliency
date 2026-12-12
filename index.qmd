@@ -49,8 +49,8 @@ flowchart LR
 
     classDef done fill:#dbeafe,stroke:#1e5b8a,color:#10313f
     classDef todo fill:#f4f4f4,stroke:#888,stroke-dasharray:5 5,color:#555
-    class A1,A2,A3,N0,N1,C1,C2 done
-    class N2,N3,W1,W2,GH todo
+    class A1,A2,A3,N0,N1,N2,C1,C2 done
+    class N3,W1,W2,GH todo
 ```
 
 Solid blue boxes exist today; dashed grey boxes are still to be built.
@@ -68,8 +68,8 @@ The notebooks run in order and each one only reads what the earlier ones wrote:
 | Notebook | What it does | Writes | Status |
 |---|---|---|---|
 | `0_fetch.qmd` | Downloads every remote input in full and checks what we received | `data/remote/`, `data/raw/` | done |
-| `1_prepare.qmd` | Rebuilds the Community Focus Areas, sets the layer filters, (next) simplifies wetlands and cuts projects into segments | `data/temp/` | in progress |
-| `2_distance.qmd` | Measures distance from each project segment to each environmental layer | `data/temp/` | to do |
+| `1_prepare.qmd` | Rebuilds the Community Focus Areas, prepares the 34 layers (filters, repairs, wetland simplification) and cuts projects into 0.125-mile scoring features | `data/temp/` | done |
+| `2_distance.qmd` | Measures the distance (feet, up to 1,000) from each scoring feature to each prepared layer | `data/temp/distances.parquet` | done |
 | `3_export.qmd` | Writes the compact files the web map reads | `web/public/data/` | to do |
 
 ## Folders

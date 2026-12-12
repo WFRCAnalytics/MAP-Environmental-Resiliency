@@ -29,8 +29,9 @@ Secrets are in `.env` (never commit, never print): `ARCGIS_USERNAME`, `ARCGIS_PA
 | `sources.yml` | **What to download and where it came from.** Layers, Census tables, offline `raw:` inputs, `unresolved:` items. No analysis rules. |
 | `SOURCES.md` | Human table of the needed layers: 2023 item, current source, status. Update with `sources.yml`. |
 | `0_fetch.qmd` | Downloads inputs whole into `data/remote/`, checks them, builds `data/raw/` inputs. |
-| `1_prepare.qmd` | Community Focus Areas rebuild, layer filters (`LAYER_FILTERS`), then (to do) wetland simplification and project segments. |
-| `2_distance.qmd`, `3_export.qmd` | To do: segment x layer distance table; compact export for the web map. |
+| `1_prepare.qmd` | Community Focus Areas rebuild, layer filters (`LAYER_FILTERS`), 34 prepared layers in `data/temp/layers/`, RTP projects and 0.125-mile scoring features (`data/temp/rtp_projects.parquet`, `rtp_segments.parquet`). |
+| `2_distance.qmd` | Shortest distance (feet, kept up to 1,000) from every scoring feature to every prepared layer: `data/temp/distances.parquet`, long form (`seg_id`, `layer`, `distance_ft`). |
+| `3_export.qmd` | To do: compact export for the web map. |
 | `_src/arcgis_utils.py`, `_src/layer_cache.py` | The only helper code: ArcGIS REST download (`ensure_layers`, `describe_cache`). |
 | `data/raw/` (tracked), `data/remote/`, `data/temp/` (ignored) | Offline inputs; untouched copies; intermediates. All rebuildable except `raw/`. |
 | `web/` | Svelte 5 map (not started). |
@@ -58,7 +59,7 @@ The authors are analysts, not programmers. Notebooks must read top to bottom, on
 
 ### Fixed choices to preserve from 2023
 
-Segments of 0.125 miles; category score = (layers hit, capped at the category max-out) / min(max-out, layers checked) x category weight; segment score expressed as a percent of the maximum segment score; five bins (old cut-offs 95, 85, 60, 30, 1 percent, plus "No Impact"; bins can be reset later); wetlands simplified at 100 ft.
+Segments of 0.125 miles (660 ft from the start of each line part, the remainder kept as a shorter last piece, nothing merged: this reproduces the 2023 piece count for 1,020 of 1,101 lines); category score = (layers hit, capped at the category max-out) / min(max-out, layers checked) x category weight; segment score expressed as a percent of the maximum segment score; five bins (old cut-offs 95, 85, 60, 30, 1 percent, plus "No Impact"; bins can be reset later); wetlands simplified at 100 ft.
 
 ## Decisions log
 
@@ -68,6 +69,10 @@ Segments of 0.125 miles; category score = (layers hit, capped at the category ma
 | 2026-12 | Community Focus Areas are rebuilt from ACS 2020-2024 (not downloaded): poverty share > 20 percent or minority share > 40 percent, and density >= 500 people per sq mi applied to the whole block group (no land-use data to trim). 7 counties incl. Morgan and Tooele. 2023 check on the 2020 vintage: 385 flagged by the rules, 372 published, 370 after the density cutoff. 2027 result: 427 areas. |
 | 2026-12 | Agricultural land from DNR Water Resources `WaterRelatedLandUse_2025` (UGRC mirror kept as a comment). Wetlands and riparian from the UGS `...Test27June23` services (USFWS as comments; UGS to confirm "Test" is current). Floodplains from FEMA NFHL (zones AE/AH/AO/VE kept in `1_prepare`). Land ownership from SITLA (UGRC lists it as the statewide dataset). Hazardous and solid waste facilities from Utah DEQ DWMRC. Steep slopes stay the WFRC layer on purpose. |
 | 2026-12 | Coordinates are requested rounded to 0.1 mm (`GEOMETRY_PRECISION = 4`): one UGS wetland polygon with 1,031,546 vertices fails at full floating-point precision. Pages are 1,000 features, six fetched in parallel. |
+| 2026-12 | The analysis uses **34 layers**, the same as the shipped 2023 app (`lyrs.json`). The 2023 geodatabase held 16 more (PRNG, TURK, HARE, ... LLWD, EWAS, UTRI, PSTF) that never appear in any 2023 result, so they are not part of 2027. |
+| 2026-12 | `1_prepare.qmd` writes every analysis layer once to `data/temp/layers/<key>.parquet` (geometry only; filter applied, invalid polygons repaired, empties dropped). Wetlands are simplified at 100 ft with `ST_SimplifyPreserveTopology` (73 million to 2 million vertices, 718 MB to 21 MB); riparian is not simplified, as in 2023. The 2023 Community Focus Areas layer is replaced by the 2027 rebuild. |
+| 2026-12 | RTP projects: `plan_id` is the project key (unique across all six layers; `unique_id` is not usable). One project, `A-S-376`, is drawn as two points: one row in the projects table, two scoring features. Scoring features (28,681 line pieces + 262 points) are in one table so `2_distance` is a single join. Short last pieces are kept, as in 2023 (345 of 28,681 are under 100 ft). |
+| 2026-12 | Distances (`2_distance.qmd`): cap 1,000 ft (the 2023 app's largest buffer was 600 ft); rows only for pairs within the cap; whole feet. Polygons are cut with `ST_Subdivide(geom, 256)` before `ST_DWithin` (floodplains 295 s to 16 s, same answer). 31 of 34 layers have rows; `bisn`, `cabs`, `cstg` never come near a project (also true in 2023). Checked against the 2023 ArcGIS join output (`*_joined` in `process.gdb.zip`): same order of magnitude per layer. The shipped `within_buffers/*.json` are not a like-for-like reference. |
 | 2026-12 | Public Access Properties (`PAPR`) is **deferred**: the 2023 AGOL item is permission-denied. A 2023 copy (`PAPR_orig_fltr`, 277 polygons) is imported to `data/raw/papr_2023.parquet` as a temporary stand-in. Owner is checking who publishes it. |
 
 ## Pitfalls
@@ -77,17 +82,17 @@ Segments of 0.125 miles; category score = (layers hit, capped at the category ma
 - **ArcGIS servers** advertise page sizes they cannot serve (UGS: 50,000). The downloader pages by 1,000, splits a failing page in half, and records any single feature it cannot get in `skipped_oids`.
 - **Census API:** `group(TABLE)` already returns `NAME`; negative values such as -666666666 mean "not available".
 - **`github-pages` environment** only allows the default branch by default: add `dev` under Settings > Environments before the first deploy.
+- **Slow distance joins:** `ST_DWithin` against big polygons (80,000 vertices) is very slow; subdivide the polygons first (`ST_Subdivide`).
+- `ST_Dump` returns a struct list: `unnest(ST_Dump(geom)) AS d` gives `d.geom` and `d.path[1]` (part number). `ST_MakeValid` can return a collection: use `ST_CollectionExtract(..., 3)` for polygons. `ST_LineSubstring` needs single LINESTRINGs.
 - `uv sync` + `uv run`; Quarto runs notebooks through the project's Jupyter kernel (`jupyter: python3`).
 
 ## Status and next steps
 
-Done: environment, `0_fetch.qmd` (6 RTP layers, 33 environmental layers, Census tables, FEMA floodplains, Public Access Properties stand-in), `1_prepare.qmd` Community Focus Areas and layer filters.
+Done: environment, `0_fetch.qmd` (6 RTP layers, 33 environmental layers, Census tables, FEMA floodplains, Public Access Properties stand-in), `1_prepare.qmd` (Community Focus Areas, layer filters, 34 prepared layers, wetland simplification, RTP projects and scoring features). `2_distance.qmd` (distance table, 31 of 34 layers with hits).
 
 Next, in order:
 
-1. `1_prepare.qmd`: wetland simplification (100 ft), repair invalid geometry (21 invalid Public Access Properties polygons), explore RTP layers (`plan_id` duplicates across layers), cut project lines into 0.125-mile segments.
-2. `2_distance.qmd`: distance (feet, capped near 1,000) from every segment to every layer.
-3. `3_export.qmd`, then the Svelte 5 app in `web/` and the GitHub Pages workflow.
+1. `3_export.qmd`, then the Svelte 5 app in `web/` and the GitHub Pages workflow.
 
 Open source questions (see `SOURCES.md`): Public Access Properties; whether UGS `Test27June23` is current; staleness of some habitat layers and the December 2024 DEQ waste layers; whether WFRC publishes an official 2027 Community Focus Areas update.
 

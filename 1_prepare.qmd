@@ -13,10 +13,10 @@ date: "2026-12-11"
 This notebook holds the preparation steps, one section each. Everything here reads from `data/remote/` (fetched in
 `0_fetch.qmd`) and writes to `data/temp/`.
 
-1. **Community Focus Areas**: rebuilt from the latest ACS, because the published layer is the 2023 version. *(this section)*
-2. Layer filters: which features of each downloaded layer the analysis uses. *(this section)*
-3. The 100 ft wetland simplification. *(to do)*
-4. RTP projects: clean, and cut lines into 0.125-mile segments. *(to do)*
+1. **Community Focus Areas**: rebuilt from the latest ACS, because the published layer is the 2023 version.
+2. Layer filters: which features of each downloaded layer the analysis uses.
+3. Prepared layers: filtered, repaired, wetlands simplified at 100 ft, written to `data/temp/layers/`.
+4. RTP projects: one projects table, and every project as scoring features (lines cut into 0.125-mile pieces).
 
 # Environment Setup
 
@@ -445,4 +445,325 @@ A rule that keeps nothing means a field was renamed or a value changed in the so
 bad = filter_summary[filter_summary.kept == 0]
 assert bad.empty, f"filters that keep no features: {bad.key.tolist()}"
 print("every filter keeps at least one feature")
+```
+
+# 3. Prepare the layers
+
+Every layer the distance analysis uses is written once to `data/temp/layers/<key>.parquet`, so the next notebook reads one place.
+Each file holds **only the geometry** (distance does not need attributes), after three things have been done to the layer:
+
+1. the filter from the section above (if the layer has one);
+2. invalid polygons repaired with `ST_MakeValid`, keeping only the polygon part of the result (repairing can leave stray lines or points);
+3. empty geometries dropped.
+
+## The layers
+
+The analysis uses 34 layers, the same as the 2023 app. Two of them do not come straight from `data/remote/`:
+
+- **Community Focus Areas** (`cfas`) is the layer rebuilt in section 1, not the downloaded 2023 one.
+- **Public Access Properties** (`papr`) is the 2023 copy in `data/raw/` (see `0_fetch.qmd`).
+
+(The 2023 geodatabase also held 16 other layers, such as turkey and pronghorn habitat. They never appear in the 2023 results, so they are not part of the 34.)
+
+```{python}
+#| label: layer-catalog
+# one row per layer: where its file is
+catalog = []
+for key, e in SRC["layers"].items():
+    if "category" in e and key != "cfas":          # downloaded environmental layers, except the 2023 Community Focus Areas
+        catalog.append({"key": key, "code": e["code"], "category": e["category"], "file": ROOT_DIR / e["cache"]})
+catalog.append({"key": "cfas", "code": "CFAS", "category": "EJ", "file": DIR_TEMP / "cfas_2027.parquet"})
+catalog.append({"key": "papr", "code": "PAPR", "category": "OS", "file": ROOT_DIR / SRC["raw"]["papr"]["file"]})
+
+print(len(catalog), "layers")
+pd.DataFrame(catalog).assign(file=lambda d: d.file.map(lambda p: str(p.relative_to(ROOT_DIR)))).groupby("category").size()
+```
+
+## Write the prepared layers
+
+The wetlands layer is handled separately in the next step (it is also simplified), so the loop skips it.
+
+```{python}
+#| label: prepare-layers
+DIR_LAYERS = DIR_TEMP / "layers"
+DIR_LAYERS.mkdir(exist_ok=True)
+
+for layer in catalog:
+    if layer["key"] == "wetl":
+        continue
+    fp_out = DIR_LAYERS / f"{layer['key']}.parquet"
+    fp_tmp = DIR_LAYERS / f"{layer['key']}.parquet.tmp"
+    keep = LAYER_FILTERS.get(layer["key"], "true")        # layers without a rule keep every feature
+
+    con.sql(f"""
+        COPY (
+            WITH kept AS (
+                -- 1. apply the filter
+                SELECT geom FROM '{layer['file'].as_posix()}' WHERE {keep}
+            ),
+            repaired AS (
+                -- 2. repair invalid polygons, keep only the polygon part of the result
+                SELECT CASE WHEN ST_GeometryType(geom) IN ('POLYGON', 'MULTIPOLYGON') AND NOT ST_IsValid(geom)
+                            THEN ST_CollectionExtract(ST_MakeValid(geom), 3)
+                            ELSE geom END AS geom
+                FROM kept
+            )
+            -- 3. drop empty geometries
+            SELECT geom FROM repaired WHERE NOT ST_IsEmpty(geom)
+        ) TO '{fp_tmp.as_posix()}' (FORMAT parquet, COMPRESSION zstd)
+    """)
+    fp_tmp.replace(fp_out)
+    print("✅", layer["key"])
+```
+
+## Wetlands: simplify at 100 ft
+
+The 2023 analysis simplified wetlands with a 100 ft tolerance, because the layer has 288,657 polygons and 73 million vertices (one polygon alone has over a million), far more detail than a distance of 100 feet or more needs. We do the same with `ST_SimplifyPreserveTopology` at 30.48 m.
+
+Note one difference: ArcGIS "Simplify Polygon" (`POINT_REMOVE`) treats shared edges between neighboring polygons together; here each polygon is simplified on its own. Riparian areas were not simplified in 2023, so they are not simplified here either.
+
+```{python}
+#| label: simplify-wetlands
+fp_wetl = DIR_LAYERS / "wetl.parquet"
+fp_wetl_tmp = DIR_LAYERS / "wetl.parquet.tmp"
+wetl_file = [l["file"] for l in catalog if l["key"] == "wetl"][0]
+simplify_m = 100 * 0.3048          # 100 ft in meters
+
+con.sql(f"""
+    COPY (
+        WITH kept AS (
+            -- 1. apply the filter
+            SELECT geom FROM '{wetl_file.as_posix()}' WHERE {LAYER_FILTERS['wetl']}
+        ),
+        repaired AS (
+            -- 2. repair invalid polygons first, so the simplification starts from valid shapes
+            SELECT CASE WHEN NOT ST_IsValid(geom) THEN ST_CollectionExtract(ST_MakeValid(geom), 3) ELSE geom END AS geom
+            FROM kept
+        ),
+        simplified AS (
+            -- 3. simplify each polygon, keeping it valid
+            SELECT ST_SimplifyPreserveTopology(geom, {simplify_m}) AS geom FROM repaired
+        )
+        -- 4. drop anything that vanished
+        SELECT geom FROM simplified WHERE NOT ST_IsEmpty(geom)
+    ) TO '{fp_wetl_tmp.as_posix()}' (FORMAT parquet, COMPRESSION zstd)
+""")
+fp_wetl_tmp.replace(fp_wetl)
+print("✅ wetl")
+```
+
+How much did it shrink?
+
+```{python}
+#| label: simplify-wetlands-check
+con.sql(f"""
+    SELECT 'downloaded' AS version, count(*) AS polygons, sum(ST_NPoints(geom)) AS vertices
+    FROM '{wetl_file.as_posix()}'
+    UNION ALL
+    SELECT 'simplified', count(*), sum(ST_NPoints(geom)) FROM '{fp_wetl.as_posix()}'
+""")
+```
+
+## Check the prepared layers
+
+One row per layer: how many features it has, the geometry types, and whether anything is invalid or empty.
+
+```{python}
+#| label: check-layers
+con.sql(f"""
+    SELECT regexp_extract(filename, '([^/\\\\]+)\\.parquet$', 1)   AS layer,
+           count(*)                                              AS features,
+           string_agg(DISTINCT ST_GeometryType(geom), ' / ')     AS geometry,
+           count(*) FILTER (WHERE NOT ST_IsValid(geom))          AS invalid,
+           count(*) FILTER (WHERE ST_IsEmpty(geom))              AS empty,
+           any_value(ST_CRS(geom))                               AS crs
+    FROM read_parquet('{DIR_LAYERS.as_posix()}/*.parquet', filename = true)
+    GROUP BY ALL ORDER BY layer
+""")
+```
+
+```{python}
+#| label: check-layers-assert
+n_files, n_bad = con.sql(f"""
+    SELECT count(DISTINCT filename), count(*) FILTER (WHERE NOT ST_IsValid(geom) OR ST_IsEmpty(geom) OR ST_CRS(geom) <> 'EPSG:26912')
+    FROM read_parquet('{DIR_LAYERS.as_posix()}/*.parquet', filename = true)
+""").fetchall()[0]
+assert n_files == len(catalog), f"expected {len(catalog)} layer files, found {n_files}"
+assert n_bad == 0, f"{n_bad} invalid, empty or mislabeled geometries in the prepared layers"
+print(f"✅ {n_files} prepared layers, all valid, non-empty and in EPSG:26912")
+```
+
+# 4. RTP projects
+
+The 2027 RTP projects come as six layers: roads, transit and active transportation, each as lines and as points
+(1,426 features, 1,425 distinct `plan_id`). We keep the project attributes in one table and turn every project into **scoring features**:
+lines are cut into 0.125-mile pieces (as in 2023), and a point project is one feature.
+
+## Stack the six layers
+
+```{python}
+#| label: rtp-stack
+RTP = "data/remote/rtp2027"
+con.sql(f"""
+    -- one row per source feature; unique key: (layer, OGC_FID)
+    CREATE OR REPLACE TABLE rtp AS
+    SELECT 'transit_lines' AS layer, 'line' AS kind, OGC_FID, plan_id, name, description, county, jurisdiction, mode, improvement_type, phase, cost, geom FROM '{ROOT_DIR / RTP}/transit_lines.parquet'
+    UNION ALL
+    SELECT 'road_lines',      'line',  OGC_FID, plan_id, name, description, county, jurisdiction, mode, improvement_type, phase, cost, geom FROM '{ROOT_DIR / RTP}/road_lines.parquet'
+    UNION ALL
+    SELECT 'at_lines',        'line',  OGC_FID, plan_id, name, description, county, jurisdiction, mode, improvement_type, phase, cost, geom FROM '{ROOT_DIR / RTP}/at_lines.parquet'
+    UNION ALL
+    SELECT 'transit_points',  'point', OGC_FID, plan_id, name, description, county, jurisdiction, mode, improvement_type, phase, cost, geom FROM '{ROOT_DIR / RTP}/transit_points.parquet'
+    UNION ALL
+    SELECT 'road_points',     'point', OGC_FID, plan_id, name, description, county, jurisdiction, mode, improvement_type, phase, cost, geom FROM '{ROOT_DIR / RTP}/road_points.parquet'
+    UNION ALL
+    SELECT 'at_points',       'point', OGC_FID, plan_id, name, description, county, jurisdiction, mode, improvement_type, phase, cost, geom FROM '{ROOT_DIR / RTP}/at_points.parquet'
+""")
+con.sql("SELECT layer, kind, mode, count(*) AS features, count(DISTINCT plan_id) AS plan_ids FROM rtp GROUP BY ALL ORDER BY layer")
+```
+
+`plan_id` identifies a project across all six layers (no id is in two layers), with one exception, which is a project drawn as two points:
+
+```{python}
+#| label: rtp-duplicate
+con.sql("""
+    SELECT layer, OGC_FID, plan_id, name, county, phase, cost, ST_AsText(geom) AS point
+    FROM rtp WHERE plan_id IN (SELECT plan_id FROM rtp GROUP BY plan_id HAVING count(*) > 1)
+    ORDER BY plan_id, OGC_FID
+""")
+```
+
+## Projects table
+
+One row per project, with the attributes the map shows. (`unique_id` is not used: it has missing and repeated values.)
+
+```{python}
+#| label: rtp-projects
+con.sql("""
+    -- one row per project; unique key: plan_id
+    CREATE OR REPLACE TABLE rtp_projects AS
+    SELECT plan_id, name, description, county, jurisdiction, mode, improvement_type, phase, cost
+    FROM rtp
+    QUALIFY row_number() OVER (PARTITION BY plan_id ORDER BY layer, OGC_FID) = 1
+""")
+print(con.sql("SELECT count(*), count(DISTINCT plan_id) FROM rtp_projects").fetchall()[0])
+con.sql("SELECT mode, count(*) AS projects FROM rtp_projects GROUP BY mode ORDER BY projects DESC")
+```
+
+## Cut the lines into 0.125-mile pieces
+
+The rule copies 2023: starting at the beginning of each line, cut a piece every 0.125 mile (660 ft, 201.168 m) and keep whatever is left
+at the end as a shorter last piece. A line made of several parts (a multi-part line) is cut part by part. We checked the rule against the
+2023 pieces (which ArcGIS made): it gives the same number of pieces for 1,020 of 1,101 lines, and 26,156 pieces against 26,312 overall.
+Distances are measured on the map projection (UTM 12N), which is within 0.1% of true ground distance in this region.
+
+```{python}
+#| label: rtp-parts
+con.sql("""
+    -- one row per line part; unique key: (layer, OGC_FID, part)
+    CREATE OR REPLACE TABLE line_parts AS
+    SELECT layer, OGC_FID, plan_id, d.path[1] AS part, d.geom AS geom, ST_Length(d.geom) AS length_m
+    FROM (SELECT layer, OGC_FID, plan_id, unnest(ST_Dump(geom)) AS d FROM rtp WHERE kind = 'line')
+""")
+con.sql("SELECT count(*) AS parts, count(*) FILTER (WHERE length_m < 0.01) AS zero_length_parts, round(sum(length_m) / 1609.344, 1) AS miles FROM line_parts")
+```
+
+```{python}
+#| label: rtp-cut
+con.sql("""
+    -- one row per piece of a line; unique key: (layer, OGC_FID, part, seq)
+    CREATE OR REPLACE TABLE line_pieces AS
+    WITH numbered AS (
+        -- 1. how many 0.125-mile pieces each part needs (zero-length parts are dropped)
+        SELECT layer, OGC_FID, plan_id, part, geom, length_m,
+               unnest(range(CAST(ceil(length_m / 201.168) AS BIGINT))) AS seq
+        FROM line_parts WHERE length_m >= 0.01
+    )
+    -- 2. cut: piece `seq` runs from seq x 201.168 m to the next cut, or to the end of the part
+    SELECT layer, OGC_FID, plan_id, part, seq,
+           ST_LineSubstring(geom, seq * 201.168 / length_m, least((seq + 1) * 201.168 / length_m, 1.0)) AS geom
+    FROM numbered
+""")
+con.sql("SELECT count(*) AS pieces FROM line_pieces")
+```
+
+## Scoring features: line pieces and points together
+
+One table holds everything the distance step has to measure, so that step is a single join.
+
+```{python}
+#| label: rtp-segments
+con.sql("""
+    -- one row per scoring feature (a line piece or a point); unique key: seg_id
+    CREATE OR REPLACE TABLE rtp_segments AS
+    WITH features AS (
+        SELECT layer, 'line' AS kind, OGC_FID, plan_id, part, seq, geom FROM line_pieces
+        UNION ALL
+        SELECT layer, 'point', OGC_FID, plan_id, 1, 0, geom FROM rtp WHERE kind = 'point'
+    )
+    SELECT f.plan_id || '-' || lpad(CAST(row_number() OVER (PARTITION BY f.plan_id ORDER BY f.layer, f.OGC_FID, f.part, f.seq) AS VARCHAR), 4, '0') AS seg_id,
+           f.plan_id, p.mode, f.layer, f.kind,
+           ST_Length(f.geom) / 0.3048 AS length_ft,
+           f.geom
+    FROM features f JOIN rtp_projects p USING (plan_id)
+""")
+con.sql("SELECT mode, kind, count(*) AS features, round(sum(length_ft) / 5280, 1) AS miles FROM rtp_segments GROUP BY ALL ORDER BY mode, kind")
+```
+
+### Checks
+
+Every feature has an id, none is empty, and cutting did not lose or add length: for each project the pieces add up to the original line.
+
+```{python}
+#| label: rtp-checks
+con.sql("""
+    SELECT count(*)                                   AS features,
+           count(DISTINCT seg_id)                     AS unique_seg_ids,
+           count(*) FILTER (WHERE ST_IsEmpty(geom))   AS empty_geometry,
+           count(*) FILTER (WHERE NOT ST_IsValid(geom)) AS invalid_geometry,
+           count(DISTINCT plan_id)                    AS projects
+    FROM rtp_segments
+""")
+```
+
+```{python}
+#| label: rtp-length-check
+con.sql("""
+    -- compare the length of the pieces with the length of the original lines, per project
+    WITH original AS (SELECT plan_id, sum(length_m) AS m FROM line_parts GROUP BY plan_id),
+         pieces   AS (SELECT plan_id, sum(length_ft) * 0.3048 AS m FROM rtp_segments WHERE kind = 'line' GROUP BY plan_id)
+    SELECT count(*) AS projects_with_lines,
+           max(abs(o.m - p.m)) AS largest_difference_m,
+           count(*) FILTER (WHERE abs(o.m - p.m) > 0.01) AS projects_differing_over_1cm
+    FROM original o JOIN pieces p USING (plan_id)
+""")
+```
+
+The pieces are 660 ft except the last one of each part. How short do those last pieces get? (The 2023 pieces had the same shape: 326 of 26,312 were under 100 ft, and some under 1 ft.)
+
+```{python}
+#| label: rtp-piece-lengths
+con.sql("""
+    SELECT count(*) FILTER (WHERE length_ft > 660.5)                    AS longer_than_660ft,
+           count(*) FILTER (WHERE length_ft BETWEEN 659.5 AND 660.5)    AS full_660ft,
+           count(*) FILTER (WHERE length_ft < 659.5)                    AS shorter,
+           count(*) FILTER (WHERE length_ft < 100)                      AS under_100ft,
+           count(*) FILTER (WHERE length_ft < 20)                       AS under_20ft,
+           round(min(length_ft), 2)                                     AS shortest_ft
+    FROM rtp_segments WHERE kind = 'line'
+""")
+```
+
+## Save
+
+```{python}
+#| label: save-rtp
+fp_projects, fp_projects_tmp = DIR_TEMP / "rtp_projects.parquet", DIR_TEMP / "rtp_projects.parquet.tmp"
+fp_segments, fp_segments_tmp = DIR_TEMP / "rtp_segments.parquet", DIR_TEMP / "rtp_segments.parquet.tmp"
+
+con.sql(f"COPY (SELECT * FROM rtp_projects ORDER BY plan_id) TO '{fp_projects_tmp.as_posix()}' (FORMAT parquet, COMPRESSION zstd)")
+con.sql(f"COPY (SELECT * FROM rtp_segments ORDER BY seg_id) TO '{fp_segments_tmp.as_posix()}' (FORMAT parquet, COMPRESSION zstd)")
+fp_projects_tmp.replace(fp_projects)
+fp_segments_tmp.replace(fp_segments)
+print("✅ Saved", fp_projects.relative_to(ROOT_DIR), "and", fp_segments.relative_to(ROOT_DIR))
 ```

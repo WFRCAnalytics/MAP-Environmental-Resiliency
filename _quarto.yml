@@ -15,6 +15,8 @@ website:
         text: "0 Fetch"
       - href: 1_prepare.qmd
         text: "1 Prepare"
+      - href: 2_distance.qmd
+        text: "2 Distance"
 
 format:
   html:

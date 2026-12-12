@@ -70,3 +70,9 @@ The WFRC layer is slopes over 30 percent (`wfrc_slopesover30_noholes_smallpieces
 
 ### Community Focus Areas (CFAS, called Equity Focus Areas in 2023)
 WFRC's own layer, so it is the original source. It holds only the 372 designated block groups: poverty above 20 percent and/or racial and ethnic minority above 40 percent (2020 ACS 5-year), excluding mostly non-residential block groups. It is not EPA EJScreen. Public service `Equity_Focus_Areas_2023`; the earlier private draft `EFA2023_Data` has identical data and is no longer used.
+
+### Layers in the 2023 geodatabase that are not part of the 34
+
+The 2023 analysis geodatabase (`process.gdb`) also holds 16 layers that were tried but never shipped: PRNG, TURK, HARE, RGRS, HPAR, BGHR, RNPH,
+GMQU, WTPT, WWDV, UDBH, WTJR (habitat) and LLWD, EWAS, UTRI, PSTF (hazardous materials). They are absent from the 2023 layer table
+(`lyrs.json`, 34 layers) and from every 2023 result file, so they are not part of the 2027 analysis. Checked 2026-12-11.

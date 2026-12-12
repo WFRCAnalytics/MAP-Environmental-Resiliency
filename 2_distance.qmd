@@ -1,0 +1,204 @@
+---
+title: "2 - Distance"
+subtitle: "How far is every scoring feature from every environmental layer?"
+author:
+  - name: Pukar Bhandari
+    email: pukar.bhandari@wfrc.utah.gov
+    affiliation:
+      - name: Wasatch Front Regional Council
+        url: "https://wfrc.utah.gov/"
+date: "2026-12-11"
+---
+
+For every scoring feature (a 0.125-mile line piece or a point project, from `1_prepare.qmd`) and every environmental layer, this notebook
+measures the **shortest distance in feet**. The web map later asks "is the feature within X feet of the layer?" for any X the user picks,
+so the distance table is all it needs.
+
+The 2023 analysis did the same with an ArcGIS "closest" spatial join. Distances beyond a cap are not kept: a feature
+farther than the cap from a layer simply has no row for that layer. The largest search buffer in the 2023 app was 600 ft; we keep **1,000 ft** so
+the buffer range can be extended later.
+
+# Environment Setup
+
+## Libraries
+
+```{python}
+#| label: setup-libraries
+import sys
+import time
+
+import duckdb
+import pandas as pd
+
+sys.path.insert(0, "_src")
+from layer_cache import ROOT as ROOT_DIR
+```
+
+## Project Configuration
+
+```{python}
+#| label: setup-config
+DIR_TEMP = ROOT_DIR / "data" / "temp"                      # input and output folder
+DIR_LAYERS = DIR_TEMP / "layers"                           # the 34 prepared layers (1_prepare.qmd)
+
+CAP_FT = 1000                                              # distances beyond this are not kept
+CAP_M = CAP_FT * 0.3048                                    # the same in meters (the data is in a metric CRS)
+MAX_VERTICES = 256                                         # polygons are cut into pieces of at most this many vertices (see below)
+```
+
+## Initialize Database
+
+```{python}
+#| label: setup-db
+con = duckdb.connect()
+con.sql("INSTALL spatial; LOAD spatial;")
+con.sql("SET geometry_always_xy = true")
+pd.set_option("display.width", 200)
+```
+
+# 1. Load the scoring features
+
+```{python}
+#| label: load-segments
+con.sql(f"""
+    -- one row per scoring feature; unique key: seg_id
+    CREATE OR REPLACE TABLE segs AS
+    SELECT seg_id, geom FROM '{(DIR_TEMP / "rtp_segments.parquet").as_posix()}'
+""")
+con.sql("SELECT count(*) AS features, count(DISTINCT seg_id) AS unique_ids FROM segs")
+```
+
+# 2. Measure the distance to each layer
+
+A plain loop over the 34 prepared layers does the same three steps for each:
+
+1. **Cut polygons into small pieces.** A floodplain polygon can have 80,000 vertices. Measuring a distance to it means testing every
+   vertex, which is slow. `ST_Subdivide` cuts it into pieces of at most 256 vertices, so each piece is cheap to test and
+   whole pieces far from a feature are skipped. The distance to the polygon is the smallest distance to any of its pieces, so the
+   answer does not change (without this step, floodplains alone took five minutes).
+2. **Find the layer features within the cap** of each scoring feature, and keep the shortest distance (`ST_DWithin` and `ST_Distance`).
+3. **Convert to whole feet.** A feature that touches or lies inside a polygon has distance 0.
+
+```{python}
+#| label: distance-loop
+con.sql("""
+    -- one row per (scoring feature, layer) pair within the cap; unique key: (seg_id, layer)
+    CREATE OR REPLACE TABLE distances (seg_id VARCHAR, layer VARCHAR, distance_ft INTEGER)
+""")
+
+timing = []
+for fp in sorted(DIR_LAYERS.glob("*.parquet")):
+    key = fp.stem
+    start = time.time()
+
+    con.sql(f"""
+        CREATE OR REPLACE TEMP TABLE pieces AS
+        SELECT unnest(
+                   CASE WHEN ST_GeometryType(geom) IN ('POLYGON', 'MULTIPOLYGON')
+                        THEN ST_Dump(ST_Subdivide(geom, {MAX_VERTICES}))
+                        ELSE ST_Dump(geom) END
+               ).geom AS geom
+        FROM '{fp.as_posix()}'
+    """)
+
+    con.sql(f"""
+        INSERT INTO distances
+        SELECT s.seg_id, '{key}' AS layer, CAST(round(min(ST_Distance(s.geom, p.geom)) / 0.3048) AS INTEGER) AS distance_ft
+        FROM segs s
+        JOIN pieces p ON ST_DWithin(s.geom, p.geom, {CAP_M})
+        GROUP BY s.seg_id
+    """)
+
+    seconds = round(time.time() - start, 1)
+    timing.append((key, seconds))
+    print(f"✅ {key:5s} {seconds:6.1f} s")
+```
+
+# 3. Checks
+
+How many scoring features are within the cap of each layer, and how close are they?
+
+```{python}
+#| label: check-by-layer
+con.sql(f"""
+    SELECT layer,
+           count(*)                                          AS features_within_{CAP_FT}ft,
+           round(100.0 * count(*) / (SELECT count(*) FROM segs), 1) AS pct_of_features,
+           count(*) FILTER (WHERE distance_ft = 0)           AS touching,
+           count(*) FILTER (WHERE distance_ft <= 100)        AS within_100ft,
+           count(*) FILTER (WHERE distance_ft <= 600)        AS within_600ft,
+           max(distance_ft)                                  AS farthest_kept_ft
+    FROM distances GROUP BY layer ORDER BY layer
+""")
+```
+
+A layer that does not appear above has no project within the cap. These are the layers that never come near a project
+(bison, cabs and cstg: small habitat and conservation areas away from the Wasatch Front; the 2023 results had no hits for them either):
+
+```{python}
+#| label: check-missing-layers
+layers = pd.DataFrame({"layer": sorted(fp.stem for fp in DIR_LAYERS.glob("*.parquet"))})
+con.sql("""
+    SELECT layer FROM layers
+    WHERE layer NOT IN (SELECT DISTINCT layer FROM distances) ORDER BY layer
+""")
+```
+
+For comparison with 2023, the ArcGIS join output kept in the old geodatabase has 1,567 mule deer, 374 bear and 15,874 quail-habitat (`caqu`) pieces within 100 ft,
+against 1,793, 604 and 17,644 here. The 2027 numbers are a little higher because there are 2,600 more pieces (the plan is larger) and the layers were updated.
+
+```{python}
+#| label: check-integrity
+con.sql(f"""
+    SELECT count(*)                                                       AS rows,
+           count(*) - count(DISTINCT (seg_id, layer))                     AS duplicate_pairs,
+           count(*) FILTER (WHERE distance_ft IS NULL OR distance_ft < 0) AS bad_distances,
+           count(*) FILTER (WHERE distance_ft > {CAP_FT})                 AS over_cap,
+           count(*) FILTER (WHERE seg_id NOT IN (SELECT seg_id FROM segs)) AS unknown_features,
+           count(DISTINCT seg_id)                                         AS features_with_any_layer,
+           (SELECT count(*) FROM segs)                                    AS all_features
+    FROM distances
+""")
+```
+
+```{python}
+#| label: check-assert
+bad = con.sql(f"""
+    SELECT (count(*) - count(DISTINCT (seg_id, layer)))
+         + count(*) FILTER (WHERE distance_ft IS NULL OR distance_ft < 0 OR distance_ft > {CAP_FT})
+         + count(*) FILTER (WHERE seg_id NOT IN (SELECT seg_id FROM segs))
+    FROM distances
+""").fetchall()[0][0]
+assert bad == 0, f"{bad} problems in the distance table"
+print("✅ no duplicate pairs, no distances outside 0 to the cap, no unknown features")
+```
+
+How long did each layer take?
+
+```{python}
+#| label: timing
+pd.DataFrame(timing, columns=["layer", "seconds"]).sort_values("seconds", ascending=False).head(8)
+```
+
+# 4. Save
+
+The table is in long form (one row per feature and layer within the cap), which stays small because most features are far from
+most layers. The export step turns it into whatever the web map needs.
+
+```{python}
+#| label: save-distances
+fp_out = DIR_TEMP / "distances.parquet"
+fp_tmp = DIR_TEMP / "distances.parquet.tmp"
+
+con.sql(f"COPY (SELECT * FROM distances ORDER BY seg_id, layer) TO '{fp_tmp.as_posix()}' (FORMAT parquet, COMPRESSION zstd)")
+fp_tmp.replace(fp_out)
+print("✅ Saved", fp_out.relative_to(ROOT_DIR), f"({fp_out.stat().st_size / 1e6:.1f} MB)")
+```
+
+```{python}
+#| label: save-check
+con.sql(f"""
+    SELECT count(*) AS rows, count(DISTINCT seg_id) AS features, count(DISTINCT layer) AS layers
+    FROM '{fp_out.as_posix()}'
+""")
+```

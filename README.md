@@ -39,8 +39,8 @@ flowchart LR
 
     classDef done fill:#dbeafe,stroke:#1e5b8a,color:#10313f
     classDef todo fill:#f4f4f4,stroke:#888,stroke-dasharray:5 5,color:#555
-    class A1,A2,A3,N0,N1,C1,C2 done
-    class N2,N3,W1,W2,GH todo
+    class A1,A2,A3,N0,N1,N2,C1,C2 done
+    class N3,W1,W2,GH todo
 ```
 
 Solid blue boxes exist today; dashed grey boxes are still to be built.

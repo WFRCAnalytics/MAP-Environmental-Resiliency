@@ -5,7 +5,7 @@
   import { Protocol } from 'pmtiles';
   import { app } from '../lib/app.svelte';
   import { DATA_URL } from '../lib/data';
-  import { CAT_COL, BIN_NAMES, MODE_SHORT, BASEMAPS } from '../lib/constants';
+  import { CAT_COL, WIDTH_BY_CLASS, BIN_NAMES, MODE_SHORT, BASEMAPS } from '../lib/constants';
   import { showTip, hideTip, toast } from '../lib/ui.svelte';
   import { donutSvg } from '../lib/tipchart';
   import { exportMapSvg, exportMapPng } from '../lib/exporters';
@@ -86,20 +86,26 @@
       map.addLayer({ id: 'county-casing', type: 'line', source: 'county-lines', layout: { 'line-join': 'round' }, paint: { 'line-color': '#0b1f29', 'line-opacity': 0.55, 'line-width': 3.2, 'line-blur': 0.8 } });
       map.addLayer({ id: 'county-line', type: 'line', source: 'county-lines', layout: { 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-opacity': 0.95, 'line-width': 1.5, 'line-dasharray': [3, 2] } });
       map.addSource('segs', { type: 'vector', url: 'pmtiles://' + DATA_URL + 'segments.pmtiles', promoteId: { segments: 'seg_id' } });
-      const wide: maplibregl.ExpressionSpecification = ['interpolate', ['linear'], ['zoom'], 7, 1.8, 11, 2.8, 14, 5];
+      // line width follows the class as well as the color: Highest is drawn about twice as wide as Low (a second cue besides color)
+      const factor = ['match', ['coalesce', ['feature-state', 'bin'], 6], ...WIDTH_BY_CLASS.flatMap((w, b) => [b, w]), 0.8];
+      const byClass = (a: number, b: number, c: number) => ['interpolate', ['linear'], ['zoom'], 7, ['*', factor, a], 11, ['*', factor, b], 14, ['*', factor, c]] as unknown as maplibregl.ExpressionSpecification;
       const selFilter: maplibregl.FilterSpecification = ['==', ['get', 'plan_id'], ''];
       // a thin halo keeps the colored pieces legible on any basemap
       map.addLayer({ id: 'seg-halo', type: 'line', source: 'segs', 'source-layer': 'segments', filter: ['==', ['geometry-type'], 'LineString'], layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: { 'line-color': css('--surface'), 'line-opacity': ['case', ['==', ['coalesce', ['feature-state', 'bin'], 6], 6], 0, 0.8], 'line-width': ['interpolate', ['linear'], ['zoom'], 7, 3.6, 11, 5, 14, 8] } });
+        paint: { 'line-color': css('--surface'), 'line-opacity': ['case', ['==', ['coalesce', ['feature-state', 'bin'], 6], 6], 0, 0.8], 'line-width': byClass(3.2, 4.4, 7) } });
       map.addLayer({ id: 'seg-line', type: 'line', source: 'segs', 'source-layer': 'segments', filter: ['==', ['geometry-type'], 'LineString'],
         layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: { 'line-color': binColor(), 'line-opacity': binOpacity, 'line-width': ['interpolate', ['linear'], ['zoom'], 7, 1.8, 11, 2.8, 14, 5] } });
+        paint: { 'line-color': binColor(), 'line-opacity': binOpacity, 'line-width': byClass(1.8, 2.8, 5) } });
+      // the top three classes are drawn once more on top, so a Highest piece is never covered by a Low line where they cross
+      map.addLayer({ id: 'seg-hot', type: 'line', source: 'segs', 'source-layer': 'segments', filter: ['==', ['geometry-type'], 'LineString'],
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': binColor(), 'line-opacity': ['case', ['<=', ['coalesce', ['feature-state', 'bin'], 6], 2], 1, 0], 'line-width': byClass(1.8, 2.8, 5) } });
       // the selected project sits above the others: an ink casing a few pixels wider than its pieces, then the same classed pieces, thicker
       const round = { 'line-cap': 'round', 'line-join': 'round' } as const;
       map.addLayer({ id: 'sel-casing', type: 'line', source: 'segs', 'source-layer': 'segments', filter: selFilter, layout: round,
-        paint: { 'line-color': css('--text'), 'line-opacity': 0.85, 'line-width': ['interpolate', ['linear'], ['zoom'], 7, 7, 11, 9.5, 14, 13] } });
+        paint: { 'line-color': css('--text'), 'line-opacity': 0.85, 'line-width': ['interpolate', ['linear'], ['zoom'], 7, 9, 11, 12.5, 14, 17] } });
       map.addLayer({ id: 'sel-seg', type: 'line', source: 'segs', 'source-layer': 'segments', filter: selFilter, layout: round,
-        paint: { 'line-color': binColor(), 'line-opacity': binOpacity, 'line-width': ['interpolate', ['linear'], ['zoom'], 7, 3.5, 11, 5, 14, 8] } });
+        paint: { 'line-color': binColor(), 'line-opacity': binOpacity, 'line-width': ['interpolate', ['linear'], ['zoom'], 7, 5, 11, 7.5, 14, 11] } });
       map.addLayer({ id: 'seg-pt', type: 'circle', source: 'segs', 'source-layer': 'segments', filter: ['==', ['geometry-type'], 'Point'],
         paint: { 'circle-color': binColor(), 'circle-opacity': binOpacity, 'circle-stroke-color': css('--surface'), 'circle-stroke-width': 1,
           'circle-stroke-opacity': binOpacity, 'circle-radius': ['interpolate', ['linear'], ['zoom'], 7, 2.8, 14, 6.5] } });
@@ -166,6 +172,7 @@
       map.setPaintProperty('sel-seg', 'line-color', binColor());
       map.setPaintProperty('seg-halo', 'line-color', css('--surface'));
       map.setPaintProperty('seg-line', 'line-color', binColor());
+      map.setPaintProperty('seg-hot', 'line-color', binColor());
       map.setPaintProperty('seg-pt', 'circle-color', binColor());
       map.setPaintProperty('seg-pt', 'circle-stroke-color', css('--surface'));
       for (const k of added) map.setPaintProperty('L_' + k + '_pt', 'circle-stroke-color', css('--surface'));

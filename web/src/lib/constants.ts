@@ -13,6 +13,8 @@ export const RAMP = {
   light: ['#4a0b5e', '#a3195b', '#e4452d', '#f59a2e', '#efd27a', '#c9d1cd'],
   dark: ['#fff0a0', '#ffc23d', '#ff7a2b', '#e0364a', '#b03a8c', '#3a4f57'],
 } as const;
+/** Line width of each class relative to the base width: the higher the class, the thicker the line (the map and the SVG export use the same factors). */
+export const WIDTH_BY_CLASS = [1.9, 1.65, 1.4, 1.15, 0.95, 0.8];
 /** Color of each category's layers on the map. */
 export const CAT_COL: Record<string, string> = {
   AF: '#b59a2a', CH: '#b9785a', EJ: '#b9568f', FP: '#3f86c9', GH: '#c75b45',

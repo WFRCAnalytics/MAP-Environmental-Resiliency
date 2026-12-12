@@ -1,5 +1,5 @@
 import type { Map as MlMap } from 'maplibre-gl';
-import { BASEMAPS, BIN_NAMES, CAT_COL, FT_PER_MILE, MODE_SHORT, TOPN } from './constants';
+import { BASEMAPS, BIN_NAMES, WIDTH_BY_CLASS, CAT_COL, FT_PER_MILE, MODE_SHORT, TOPN } from './constants';
 import logoUrl from '../assets/wfrc-white.png';
 import { app } from './app.svelte';
 import { pieceCatScores } from './scoring';
@@ -213,7 +213,7 @@ async function buildSvg(map: MlMap): Promise<{ svg: string; W: number; H: number
     } else lines[sc.bin[i]].push(path(f.geometry));
   }
   s += `<g id="projects" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="${lw}">`;
-  for (let b = 5; b >= 0; b--) if (lines[b].length) s += `<path d="${lines[b].join('')}" stroke="${pal[b]}" data-class="${BIN_NAMES[b]}"/>`;
+  for (let b = 5; b >= 0; b--) if (lines[b].length) s += `<path d="${lines[b].join('')}" stroke="${pal[b]}" stroke-width="${(lw * WIDTH_BY_CLASS[b]).toFixed(2)}" data-class="${BIN_NAMES[b]}"/>`;
   for (let b = 5; b >= 0; b--) if (points[b].length) s += `<g fill="${pal[b]}" stroke="${css('--surface')}" stroke-width="1.5">${points[b].join('')}</g>`;
   s += '</g>';
 

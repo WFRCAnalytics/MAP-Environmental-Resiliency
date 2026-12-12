@@ -3,10 +3,15 @@ export const BIN_RANGES = ['95% or more of the highest piece score', '85% to 95%
 /** The optional hotspot view cuts the classes by rank instead: the top 1, next 4, next 10, next 25 percent of the pieces that score above zero. */
 export const HOT_CUTS = [0.01, 0.05, 0.15, 0.4];
 export const HOT_RANGES = ['Top 1% of scored pieces', 'Next 4%', 'Next 10%', 'Next 25%', 'The rest of the scored pieces', 'No counted layer in reach'];
-/** Class colors: a blue-to-yellow ramp, dark end = highest impact; light theme, dark theme. */
+/**
+ * Class colors, Highest to No impact: a violet-to-pink ramp. Light theme: dark violet (highest) to pale pink (low); dark theme: the reverse, near white
+ * pink (highest) to violet (low). The usual basemaps draw roads in orange, yellow, white and grey, water in blue and parks in green, so a pink/violet
+ * class never looks like a basemap feature (a warm yellow-to-red ramp and the old blue-green one both did). "No impact" is a quiet grey. Tried over
+ * Positron, Liberty, UGRC Lite, UGRC Topo, Esri Topo, UGRC Hybrid, Dark and UGRC Dark.
+ */
 export const RAMP = {
-  light: ['#081d58', '#225ea8', '#1d91c0', '#6fc7b4', '#d4e27a', '#c9d1cd'],
-  dark: ['#f7fcb9', '#c7e9b4', '#7fcdbb', '#41b6c4', '#2c7fb8', '#3a4f57'],
+  light: ['#3a0a5e', '#7a0f8c', '#c0267f', '#f0568f', '#f7a5b8', '#c9d1cd'],
+  dark: ['#ffeefa', '#ffa8dc', '#f05ea8', '#b8328f', '#7e3fb8', '#3a4f57'],
 } as const;
 /** Color of each category's layers on the map. */
 export const CAT_COL: Record<string, string> = {

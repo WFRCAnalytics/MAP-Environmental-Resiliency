@@ -1,6 +1,6 @@
 # Layers the analysis needs
 
-Static reference, written 2026-12-11 so the sources for each layer can be found or replaced. The live record is `sources.yml`; this table is *not* regenerated.
+Static reference, written 2026-12-11 and last revised 2026-12-12, so the sources for each layer can be found or replaced. The live record is `sources.yml`; this file is *not* regenerated, so check the two against each other when either changes.
 Status: ✅ fetched from the organization that publishes the data; 🟡 fetched, but from a WFRC copy (or a draft) and should be replaced by the original; 🔴 no readable source yet.
 '2023 item' is the ArcGIS Online item the 2023 app used (links may be dead). 'Filter' is what the 2023 analysis applied (SQL).
 
@@ -8,7 +8,7 @@ Status: ✅ fetched from the organization that publishes the data; 🟡 fetched,
 |---|---|---|---|---|---|---|
 | Agricultural and Farmland | AGFL | Agricultural and Farmland | Landuse='Agricultural' (4 counties: Box Elder, Weber, Davis, Salt Lake) | [item](https://www.arcgis.com/home/item.html?id=875527c1e41e40d8b52340f18e89fb52) | [service](https://services.arcgis.com/ZzrwjTRez6FJiOq4/arcgis/rest/services/WaterRelatedLandUse_2025/FeatureServer/27) (Utah DNR org, DNR Water Resources) | ✅ original publisher (chosen 2026-12-11)
 | Cultural and Historic Resources | UHDS | Utah Historic Districts | none | [item](https://www.arcgis.com/home/item.html?id=eecae7fdf65f47aeae12ba817aa0d66b) | [service](https://services1.arcgis.com/99lidPhWCzftIe9K/arcgis/rest/services/HistoricDistricts/FeatureServer/0) (UGRC) | ✅ original publisher |
-| Environmental Justice Consideration | CFAS (2023: EQFA) | Community Focus Areas (2023: Equity Focus Areas) | none | [item](https://www.arcgis.com/home/item.html?id=e197930af9d141e0948c72d1bb176ab5) | [service](https://services1.arcgis.com/taguadKoI1XFwivx/ArcGIS/rest/services/Equity_Focus_Areas_2023/FeatureServer/0) (WFRC) | ✅ WFRC is the publisher
+| Environmental Justice Consideration | CFAS (2023: EQFA) | Community Focus Areas (2023: Equity Focus Areas) | none | [item](https://www.arcgis.com/home/item.html?id=e197930af9d141e0948c72d1bb176ab5) | [service](https://services1.arcgis.com/taguadKoI1XFwivx/ArcGIS/rest/services/Equity_Focus_Areas_2023/FeatureServer/0) (WFRC) | 🟡 2023 copy fetched for the check only; 2027 areas are rebuilt from the ACS (see the note below)
 | Floodplains | FLDP | Floodplains | FLD_ZONE in AE, AH, AO, VE (applied in `1_prepare.qmd`) | [2023 WFRC copy](https://www.arcgis.com/home/item.html?id=9100130e33034813833a938069b7bf79) | [FEMA NFHL, Flood Hazard Zones](https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/28), Utah only | 🟢 original source |
 | Geological Hazards | QUFL | Quaternary Faults | none | [item](https://www.arcgis.com/home/item.html?id=9c85978d0fb54570bc60bec467e2fa7f) | [service](https://services.arcgis.com/ZzrwjTRez6FJiOq4/arcgis/rest/services/Utah_Quaternary_Faults_20201207/FeatureServer/1) (Utah DNR org) | ✅ original publisher |
 | Habitat and Wildlife | BEAR | Black Bear | VALUE='crucial' | [item](https://www.arcgis.com/home/item.html?id=6440f19a05c149b783baf1705e5f2a51) | [service](https://services.arcgis.com/ZzrwjTRez6FJiOq4/arcgis/rest/services/Utah_Black_Bear_Habitat/FeatureServer/0) (Utah DNR org) | ✅ original publisher |
@@ -69,10 +69,32 @@ Status: ✅ fetched from the organization that publishes the data; 🟡 fetched,
 The WFRC layer is slopes over 30 percent (`wfrc_slopesover30_noholes_smallpiecesgone`). How it was made is not recorded anywhere in the 2023 repo, so we need either its author's method or a rebuild from a DEM.
 
 ### Community Focus Areas (CFAS, called Equity Focus Areas in 2023)
-WFRC's own layer, so it is the original source. It holds only the 372 designated block groups: poverty above 20 percent and/or racial and ethnic minority above 40 percent (2020 ACS 5-year), excluding mostly non-residential block groups. It is not EPA EJScreen. Public service `Equity_Focus_Areas_2023`; the earlier private draft `EFA2023_Data` has identical data and is no longer used.
+**Rebuilt for 2027, not downloaded** (decision 2026-12). `1_prepare.qmd` recomputes the areas from the ACS 2020-2024 5-year tables (C17002 and B03002, block groups) joined to the 2024 Census block groups: poverty above 20 percent or racial and ethnic minority above 40 percent, and density of at least 500 people per square mile applied to the whole block group. 7 counties including Morgan and Tooele; result 427 areas. The method was checked by reproducing the 2023 layer from the 2020 ACS (385 flagged by the rules, 372 published, 370 after the density cutoff). The 2023 WFRC layer (`Equity_Focus_Areas_2023`, 372 block groups; the private draft `EFA2023_Data` is identical) is still fetched, but only for that check. Open: whether WFRC publishes an official 2027 update.
 
 ### Layers in the 2023 geodatabase that are not part of the 34
 
 The 2023 analysis geodatabase (`process.gdb`) also holds 16 layers that were tried but never shipped: PRNG, TURK, HARE, RGRS, HPAR, BGHR, RNPH,
 GMQU, WTPT, WWDV, UDBH, WTJR (habitat) and LLWD, EWAS, UTRI, PSTF (hazardous materials). They are absent from the 2023 layer table
 (`lyrs.json`, 34 layers) and from every 2023 result file, so they are not part of the 2027 analysis. Checked 2026-12-11.
+
+## Other inputs (not part of the 34 layers)
+
+| Input | Source | Used for | Status |
+|---|---|---|---|
+| RTP 2027 projects: 3 point and 3 line layers (transit, road, active transportation) | WFRC `RTP2027_PreferredScenario_062026` FeatureServer, layers 0 to 5 (private; publishing the data is approved) | The projects that are scored; project key `plan_id`; cost and the from/to places | ✅ owner's data; the June 2026 Preferred Scenario is still a draft |
+| ACS 2020-2024 5-year tables C17002 and B03002 (block groups) | Census Bureau API (needs `CENSUS_API_KEY`) | Rebuilding the Community Focus Areas | ✅ |
+| ACS 2016-2020 5-year tables C17002 and B03002 | Census Bureau API | Only to check that the 2023 Community Focus Areas can be reproduced | ✅ |
+| Census block groups 2024 (Utah) | Census TIGERweb `tigerWMS_ACS2024`, layer 10, filtered to `STATE = '49'` on the server | Geometry for the Community Focus Areas | ✅ |
+| County boundaries, all 29 Utah counties | UGRC `UtahCountyBoundaries` (TIGERweb State_County is the alternative) | Clipping the map layer tiles and the county outlines | ✅ |
+| Public Access Properties 2023 copy | `data/raw/papr_2023.parquet` (from the 2023 analysis geodatabase) | Stand-in until a current service is found | ⏸️ deferred |
+
+## Basemaps in the web map (not analysis data)
+
+Fetched by the browser at run time; none needs a key. Check the usage and attribution terms with the project owners.
+
+| Basemap | Source |
+|---|---|
+| Positron, Dark, Liberty | OpenFreeMap vector styles (OpenStreetMap data) |
+| UGRC Lite, UGRC Dark, UGRC Topo | UGRC vector tile services (hillshade, Lite or Outdoors base, labels), stacked as in `ar-puuk/ugrc-styles` |
+| UGRC Hybrid | Esri World Imagery under the UGRC `Vector_Overlay` (UGRC's own aerial tiles need an API key) |
+| Esri Topo | Esri World Topographic Map raster tiles |

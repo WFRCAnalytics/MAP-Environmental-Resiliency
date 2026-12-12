@@ -32,8 +32,8 @@ export interface Basemap { ugrc?: 'lite' | 'dark' | 'outdoors' | 'hybrid'; id: s
   road: string }
 const OFM = 'https://tiles.openfreemap.org/styles/';
 /**
- * Basemaps that need no key: the OpenFreeMap styles (Positron, Dark, Liberty), UGRC's Lite and Dark vector basemaps (vector, OpenStreetMap data), Esri World Imagery
- * (satellite, raster) and none (county outlines only). A style URL is loaded as is; its layers go under the project layers.
+ * Basemaps that need no key: the OpenFreeMap styles (Positron, Dark, Liberty), UGRC's Lite and Dark vector basemaps (vector, OpenStreetMap data), Esri World Topographic Map
+ * (raster) and none (county outlines only). A style URL is loaded as is; its layers go under the project layers.
  */
 export const BASEMAPS: Basemap[] = [
   { id: 'positron', name: 'Positron', note: 'Light and quiet', style: OFM + 'positron', swatch: '#e9ecea', water: '#cfd8dc', road: '#ffffff' },
@@ -43,8 +43,8 @@ export const BASEMAPS: Basemap[] = [
   { id: 'ugrc-dark', name: 'UGRC Dark', note: 'Utah, dark (UGRC)', ugrc: 'dark', swatch: '#1b2127', water: '#10161b', road: '#3b4650', attribution: 'Basemap © UGRC (Utah AGRC)' },
   { id: 'ugrc-topo', name: 'UGRC Topo', note: 'Topographic: terrain, land ownership, trails (UGRC)', ugrc: 'outdoors', swatch: '#e8e4d4', water: '#a6cbe6', road: '#ffffff', attribution: 'Basemap © UGRC (Utah AGRC)' },
   { id: 'ugrc-hybrid', name: 'UGRC Hybrid', note: 'Aerial imagery with UGRC roads and place names', ugrc: 'hybrid', swatch: '#4b6140', water: '#243a4a', road: '#b9b39a', attribution: 'Overlay © UGRC (Utah AGRC)' },
-  { id: 'esri-sat', name: 'Satellite', note: 'Esri World Imagery', maxzoom: 19, swatch: '#4b6140', water: '#243a4a', road: '#b9b39a',
-    attribution: 'Imagery © Esri, Maxar, Earthstar Geographics, and the GIS User Community',
-    tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'] },
+  { id: 'esri-topo', name: 'Esri Topo', note: 'Topographic map (Esri)', maxzoom: 19, swatch: '#ece8d6', water: '#a6cbe6', road: '#ffffff',
+    attribution: 'Tiles © Esri: Esri, TomTom, Garmin, FAO, NOAA, USGS, OpenStreetMap contributors, and the GIS User Community',
+    tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}'] },
   { id: 'none', name: 'None', note: 'County outlines only', swatch: '#f1f5f4', water: '#f1f5f4', road: '#f1f5f4' },
 ];

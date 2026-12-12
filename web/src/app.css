@@ -620,3 +620,5 @@ svg.mo .off{fill:none;stroke:var(--muted);stroke-width:2;stroke-dasharray:5 4}
 th.cat .cico{margin-right:5px;vertical-align:-3px}
 
 .selx .dim{color:var(--muted);font-weight:500}
+
+.dr-body svg.stale{opacity:.45;transition:opacity .15s}

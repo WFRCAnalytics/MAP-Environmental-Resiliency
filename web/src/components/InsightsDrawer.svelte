@@ -7,10 +7,16 @@
   const d = app.data!;
   const TICKS: [number, string][] = [[0, '0'], [1320, '1/4 mi'], [2640, '1/2 mi'], [3960, '3/4 mi'], [5280, '1 mi']];
   // the sweep runs when the drawer opens, and again only when something other than the distance changed
-  $effect(() => { if (app.insightsOpen && !app.sensOk) app.computeSensitivity(); });
+  // (waits until the settings have stopped changing for a moment, so dragging a slider is not slowed by the sweep; the old curve stays, dimmed, meanwhile)
+  $effect(() => {
+    if (!app.insightsOpen || app.sensOk) return;
+    const t = setTimeout(() => app.computeSensitivity(), app.sens ? 450 : 0);
+    return () => clearTimeout(t);
+  });
 
   const W = 440, H = 190, L = 40, R = 12, T = 14, B = 26;
-  let sens = $derived(app.sensOk ? app.sens : null);
+  let sens = $derived(app.sens);
+  let stale = $derived(!app.sensOk);
   let maxMi = $derived(sens ? Math.max(1, ...sens.mi) : 1);
   const X = (ft: number) => L + (ft / d.config.cap_ft) * (W - L - R);
   let Y = $derived((mi: number) => T + (1 - mi / maxMi) * (H - T - B));
@@ -47,7 +53,7 @@
       <h3>What the search distance does</h3>
       <p class="sub">Counted miles that are {RANK_OPTS[app.rankBin].toLowerCase()}, with every category at the same distance and the other settings as they are. Where the line climbs fast, a small change of distance moves many projects.</p>
       {#if sens && here}
-        <svg viewBox="0 0 {W} {H}" role="img" aria-label="Counted miles against search distance">
+        <svg viewBox="0 0 {W} {H}" role="img" aria-label="Counted miles against search distance" class:stale>
           <line x1={L} y1={H - B} x2={W - R} y2={H - B} class="ax" /><line x1={L} y1={T} x2={L} y2={H - B} class="ax" />
           <polyline points={line} class="ln" />
           <line x1={here.x} y1={T} x2={here.x} y2={H - B} class="now" />

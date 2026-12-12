@@ -1,0 +1,96 @@
+# AGENTS.md
+
+Working notes for anyone (person or coding agent) changing this repository. Read this first. **Keep it current**: see
+[Maintaining this file](#maintaining-this-file). The overview and pipeline diagram are in [`README.md`](README.md).
+
+## What this is
+
+WFRC's Environmental Impact and Resiliency analysis and map for the **2027 RTP**. For every road, transit and active-transportation
+project it measures how close the project comes to environmental and social features (10 categories, about 34 layers) and ranks
+projects by a user-weighted score. This replaces the 2023 version (git tag `legacy-2023`, local only until pushed).
+
+Branch: all work is on **`dev`**; `main` still holds the 2023 version. The web app deploys from `dev` to GitHub Pages.
+
+## Commands
+
+```bash
+uv sync                              # environment from uv.lock (Python 3.12, DuckDB 2.x)
+uv run quarto render                 # all notebooks, in order, output in _docs/
+uv run quarto render 1_prepare.qmd   # one notebook
+```
+
+Secrets are in `.env` (never commit, never print): `ARCGIS_USERNAME`, `ARCGIS_PASSWORD`, `ARCGIS_URL`/`ARCGIS_PORTAL_URL`, `CENSUS_API_KEY`.
+`.env.example` is the template. On this Windows machine use Git Bash or PowerShell; paths with spaces need quoting.
+
+## Layout and data flow
+
+| Path | Role |
+|---|---|
+| `sources.yml` | **What to download and where it came from.** Layers, Census tables, offline `raw:` inputs, `unresolved:` items. No analysis rules. |
+| `SOURCES.md` | Human table of the needed layers: 2023 item, current source, status. Update with `sources.yml`. |
+| `0_fetch.qmd` | Downloads inputs whole into `data/remote/`, checks them, builds `data/raw/` inputs. |
+| `1_prepare.qmd` | Community Focus Areas rebuild, layer filters (`LAYER_FILTERS`), then (to do) wetland simplification and project segments. |
+| `2_distance.qmd`, `3_export.qmd` | To do: segment x layer distance table; compact export for the web map. |
+| `_src/arcgis_utils.py`, `_src/layer_cache.py` | The only helper code: ArcGIS REST download (`ensure_layers`, `describe_cache`). |
+| `data/raw/` (tracked), `data/remote/`, `data/temp/` (ignored) | Offline inputs; untouched copies; intermediates. All rebuildable except `raw/`. |
+| `web/` | Svelte 5 map (not started). |
+
+## Rules
+
+### Coding style (important)
+
+The authors are analysts, not programmers. Notebooks must read top to bottom, one visible step per cell.
+
+- **All cleaning and processing is DuckDB SQL**, spatial and non-spatial. Python only runs SQL, shows results, draws plots and asserts checks.
+- **No Python helper functions, lambdas or abstractions in notebooks.** The one exception is ArcGIS downloading (`_src/`). A plain `for` loop over `sources.yml` entries is fine. DuckDB macros are fine if really useful.
+- Build intermediate tables step by step (`CREATE OR REPLACE TABLE ... AS`), each followed by a preview query. Use CTEs with numbered comments (`-- 1. ...`) and name each table's unique key in a comment.
+- Follow the Housing ATO notebooks (`WFRCAnalytics/MAP-Housing-ATO-Calculator-Updated`, `2-process-layers.qmd`): author/date header, Environment Setup > Libraries > Project Configuration (paths, CRS constants) > Initialize Database, `SET geometry_always_xy = true`, outputs written to a `.tmp` name then renamed, short SQL check queries after each output (row count, duplicates, nulls, invalid geometry, CRS).
+- Explain the why in prose between cells; mention decisions and caveats where they apply.
+
+### Data
+
+- **Download whole layers; filter locally.** The only server-side filter is `where:` for nationwide services (Census block groups, FEMA flood zones). Analysis rules (which features to keep, thresholds) live in the notebooks, never in `sources.yml`.
+- **Store geometry in EPSG:26912**, requested from the service with `outSR`, never reprojected locally. Exception: offline files in `data/raw/` are reprojected once when imported.
+- **Reproducible.** Every input is in `sources.yml`. Every cached Parquet records source URL, `where`, CRS, fetch time, feature count, service last-edit, `geometry_precision` and `skipped_oids`. The check in `0_fetch.qmd` flags layers fetched by an older downloader.
+- **Prefer original sources.** Prefer UGRC when it publishes a layer (document other source URLs as commented lines); otherwise the owning agency (for example Utah DEQ). Keep backup URLs as commented lines in `sources.yml`.
+- When a layer's `url` changes, delete its old cache (a cache is skipped if the file exists) or fetch with `force=[key]`.
+- Publishing the private 2027 RTP project data is approved.
+
+### Fixed choices to preserve from 2023
+
+Segments of 0.125 miles; category score = (layers hit, capped at the category max-out) / min(max-out, layers checked) x category weight; segment score expressed as a percent of the maximum segment score; five bins (old cut-offs 95, 85, 60, 30, 1 percent, plus "No Impact"; bins can be reset later); wetlands simplified at 100 ft.
+
+## Decisions log
+
+| Date | Decision |
+|---|---|
+| 2026-12 | Full rewrite of `dev`: Python + uv + DuckDB 2.x, Quarto notebooks, GeoParquet, Svelte 5 + DuckDB-WASM + MapLibre, look and feel of the WFRC Community Profiles app. UI design deferred until the data prep works. |
+| 2026-12 | Community Focus Areas are rebuilt from ACS 2020-2024 (not downloaded): poverty share > 20 percent or minority share > 40 percent, and density >= 500 people per sq mi applied to the whole block group (no land-use data to trim). 7 counties incl. Morgan and Tooele. 2023 check on the 2020 vintage: 385 flagged by the rules, 372 published, 370 after the density cutoff. 2027 result: 427 areas. |
+| 2026-12 | Agricultural land from DNR Water Resources `WaterRelatedLandUse_2025` (UGRC mirror kept as a comment). Wetlands and riparian from the UGS `...Test27June23` services (USFWS as comments; UGS to confirm "Test" is current). Floodplains from FEMA NFHL (zones AE/AH/AO/VE kept in `1_prepare`). Land ownership from SITLA (UGRC lists it as the statewide dataset). Hazardous and solid waste facilities from Utah DEQ DWMRC. Steep slopes stay the WFRC layer on purpose. |
+| 2026-12 | Coordinates are requested rounded to 0.1 mm (`GEOMETRY_PRECISION = 4`): one UGS wetland polygon with 1,031,546 vertices fails at full floating-point precision. Pages are 1,000 features, six fetched in parallel. |
+| 2026-12 | Public Access Properties (`PAPR`) is **deferred**: the 2023 AGOL item is permission-denied. A 2023 copy (`PAPR_orig_fltr`, 277 polygons) is imported to `data/raw/papr_2023.parquet` as a temporary stand-in. Owner is checking who publishes it. |
+
+## Pitfalls
+
+- **DuckDB 2.0:** relations have no `.fetchone()`; use `con.sql(...).fetchall()[0]`. Use `con.sql()` for statements. An unfetched `con.execute()` result blocks the next query (`ResourceInUseException`).
+- **CRS labels:** GDAL reads GeoJSON as WGS84, so the downloader relabels with `ST_SetCRS(geom, 'EPSG:26912')` (coordinates already UTM). `ST_Transform` with explicit CRS strings also returns an unlabeled geometry: wrap it in `ST_SetCRS`.
+- **ArcGIS servers** advertise page sizes they cannot serve (UGS: 50,000). The downloader pages by 1,000, splits a failing page in half, and records any single feature it cannot get in `skipped_oids`.
+- **Census API:** `group(TABLE)` already returns `NAME`; negative values such as -666666666 mean "not available".
+- **`github-pages` environment** only allows the default branch by default: add `dev` under Settings > Environments before the first deploy.
+- `uv sync` + `uv run`; Quarto runs notebooks through the project's Jupyter kernel (`jupyter: python3`).
+
+## Status and next steps
+
+Done: environment, `0_fetch.qmd` (6 RTP layers, 33 environmental layers, Census tables, FEMA floodplains, Public Access Properties stand-in), `1_prepare.qmd` Community Focus Areas and layer filters.
+
+Next, in order:
+
+1. `1_prepare.qmd`: wetland simplification (100 ft), repair invalid geometry (21 invalid Public Access Properties polygons), explore RTP layers (`plan_id` duplicates across layers), cut project lines into 0.125-mile segments.
+2. `2_distance.qmd`: distance (feet, capped near 1,000) from every segment to every layer.
+3. `3_export.qmd`, then the Svelte 5 app in `web/` and the GitHub Pages workflow.
+
+Open source questions (see `SOURCES.md`): Public Access Properties; whether UGS `Test27June23` is current; staleness of some habitat layers and the December 2024 DEQ waste layers; whether WFRC publishes an official 2027 Community Focus Areas update.
+
+## Maintaining this file
+
+Update `AGENTS.md` in the same change whenever you: finish or start a pipeline stage, change a source or a rule, add a decision, hit a pitfall worth warning about, or change the layout. Add decisions to the log with a date; move finished items out of "Next". Keep `README.md` (overview and diagram) and `index.qmd` consistent with it, and update the diagram's solid/dashed boxes when a stage is built.

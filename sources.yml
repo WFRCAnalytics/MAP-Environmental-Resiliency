@@ -1,0 +1,433 @@
+# sources.yml - the record of every input to this analysis.
+#
+# `layers:` are fetched whole from an ArcGIS REST service by ensure_layers() into data/remote/ (gitignored,
+# re-creatable). This file only says WHAT to download and where it came from. We never filter at download time
+# (except `where:` for nationwide services); analysis rules such as which features to keep live in the notebooks
+# (1_prepare.qmd), so the cache is always the complete service layer.
+# Offline inputs that cannot be fetched live in data/raw/ (tracked) and are listed under `raw:`.
+#
+# Fields per layer
+#   url          full FeatureServer / MapServer layer URL (ends with the layer index)
+#   item         ArcGIS Online item page for that service (what the 2023 app stored as an item ID)
+#   cache        GeoParquet path relative to the repo root
+#   description  what it is / why we use it
+#   access       "private" = needs WFRC ArcGIS Online login (ARCGIS_USERNAME / ARCGIS_PASSWORD in .env)
+#   category     environmental category code (see `categories:`)  - environmental layers only
+#   code         4-letter layer code (kept from the 2023 analysis for continuity)
+#   note         anything a future reader needs to know
+
+categories:
+  AF: Agricultural and Farmland
+  CH: Cultural and Historic Resources
+  EJ: Environmental Justice Consideration
+  FP: Floodplains
+  GH: Geological Hazards
+  HW: Habitat and Wildlife
+  HM: Hazardous Materials & Contamination
+  HY: Hydrological
+  OS: Open Space, Parks, and Recreation
+  SS: Steep Slopes
+
+study_area:
+  # Counties in scope (FIPS: name). Used for the Community Focus Areas and to limit layers that cover more than the region.
+  state_fips: "49"
+  counties:
+    "003": Box Elder
+    "011": Davis
+    "029": Morgan
+    "035": Salt Lake
+    "045": Tooele
+    "049": Utah
+    "057": Weber
+
+# Census Bureau tables fetched whole by 0_fetch.qmd into data/remote/ (gitignored). Needs CENSUS_API_KEY in .env.
+tables:
+  acs2024_c17002:
+    type: acs5
+    vintage: 2024
+    group: C17002
+    geography: {for: "block group:*", in: "state:49 county:*"}
+    cache: data/remote/census/acs2024_c17002_bg.parquet
+    description: ACS 2020-2024 5-year, ratio of income to poverty level, block groups of Utah
+  acs2024_b03002:
+    type: acs5
+    vintage: 2024
+    group: B03002
+    geography: {for: "block group:*", in: "state:49 county:*"}
+    cache: data/remote/census/acs2024_b03002_bg.parquet
+    description: ACS 2020-2024 5-year, Hispanic or Latino origin by race, block groups of Utah
+  acs2020_c17002:
+    type: acs5
+    vintage: 2020
+    group: C17002
+    geography: {for: "block group:*", in: "state:49 county:*"}
+    cache: data/remote/census/acs2020_c17002_bg.parquet
+    description: ACS 2016-2020 5-year, same table; used only to check that we can reproduce the 2023 Community Focus Areas
+  acs2020_b03002:
+    type: acs5
+    vintage: 2020
+    group: B03002
+    geography: {for: "block group:*", in: "state:49 county:*"}
+    cache: data/remote/census/acs2020_b03002_bg.parquet
+    description: ACS 2016-2020 5-year, same table; used only to check that we can reproduce the 2023 Community Focus Areas
+
+raw:   # offline inputs saved in data/raw/ (tracked in git); built in 0_fetch.qmd
+  papr:
+    file: data/raw/papr_2023.parquet
+    description: Public Access Properties (UDWR), 2023 copy. TEMPORARY stand-in until a current service is found (see `unresolved:`).
+    category: OS
+    code: PAPR
+    source: layer PAPR_orig_fltr in the 2023 analysis geodatabase (process.gdb), 277 statewide polygons, reprojected to EPSG:26912
+
+layers:
+
+  # ── RTP 2027 projects ─ Preferred Scenario (June 2026, still a draft: service name is expected to stay the same) ──
+  # Layer indices: 0=Transit pts, 1=Road pts, 2=AT pts, 3=Transit lines, 4=Road lines, 5=AT lines. The project key is plan_id.
+  rtp_transit_points:
+    url: https://services1.arcgis.com/taguadKoI1XFwivx/arcgis/rest/services/RTP2027_PreferredScenario_062026/FeatureServer/0
+    cache: data/remote/rtp2027/transit_points.parquet
+    description: RTP 2027 Preferred Scenario - Transit projects (points)
+    access: private
+  rtp_road_points:
+    url: https://services1.arcgis.com/taguadKoI1XFwivx/arcgis/rest/services/RTP2027_PreferredScenario_062026/FeatureServer/1
+    cache: data/remote/rtp2027/road_points.parquet
+    description: RTP 2027 Preferred Scenario - Roadway projects (points)
+    access: private
+  rtp_at_points:
+    url: https://services1.arcgis.com/taguadKoI1XFwivx/arcgis/rest/services/RTP2027_PreferredScenario_062026/FeatureServer/2
+    cache: data/remote/rtp2027/at_points.parquet
+    description: RTP 2027 Preferred Scenario - Active Transportation projects (points)
+    access: private
+  rtp_transit_lines:
+    url: https://services1.arcgis.com/taguadKoI1XFwivx/arcgis/rest/services/RTP2027_PreferredScenario_062026/FeatureServer/3
+    cache: data/remote/rtp2027/transit_lines.parquet
+    description: RTP 2027 Preferred Scenario - Transit projects (lines)
+    access: private
+  rtp_road_lines:
+    url: https://services1.arcgis.com/taguadKoI1XFwivx/arcgis/rest/services/RTP2027_PreferredScenario_062026/FeatureServer/4
+    cache: data/remote/rtp2027/road_lines.parquet
+    description: RTP 2027 Preferred Scenario - Roadway projects (lines)
+    access: private
+  rtp_at_lines:
+    url: https://services1.arcgis.com/taguadKoI1XFwivx/arcgis/rest/services/RTP2027_PreferredScenario_062026/FeatureServer/5
+    cache: data/remote/rtp2027/at_lines.parquet
+    description: RTP 2027 Preferred Scenario - Active Transportation projects (lines)
+    access: private
+
+  # ── Census geography ──
+  bg_2024:
+    url: https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/tigerWMS_ACS2024/MapServer/10
+    where: "STATE = '49'"      # server-side filter: the service is nationwide (about 240,000 block groups)
+    cache: data/remote/census/bg_2024.parquet
+    description: Census block groups, ACS 2024 vintage (2020 block groups), Utah. Geometry for the 2020-2024 ACS tables.
+
+  # ── Agricultural and Farmland ──
+  agfl:
+    url: https://services.arcgis.com/ZzrwjTRez6FJiOq4/arcgis/rest/services/WaterRelatedLandUse_2025/FeatureServer/27
+    # alternative (UGRC OpenSGID mirror, same fields plus LUID, no 'Wet Flats' class, 34 more Box Elder ag polygons, edited 2026-07-28):
+    # url: https://services1.arcgis.com/99lidPhWCzftIe9K/arcgis/rest/services/WaterRelatedLandUse/FeatureServer/0
+    item: https://www.arcgis.com/home/item.html?id=24256414cf6c47b19f7b8df88f76858c
+    cache: data/remote/env/agfl.parquet
+    description: Water-Related Land Use 2025 (Utah DNR Water Resources); we use the agricultural polygons of the 4 counties
+    category: AF
+    code: AGFL
+    note: Statewide layer, fetched whole (the county and land-use selection is done in 1_prepare.qmd). See SOURCES.md for the comparison with the UGRC mirror.
+
+  # ── Cultural and Historic ──
+  uhds:
+    url: https://services1.arcgis.com/99lidPhWCzftIe9K/arcgis/rest/services/HistoricDistricts/FeatureServer/0
+    item: https://www.arcgis.com/home/item.html?id=eecae7fdf65f47aeae12ba817aa0d66b
+    cache: data/remote/env/uhds.parquet
+    description: Utah Historic Districts (UGRC / OpenSGID)
+    category: CH
+    code: UHDS
+
+  # ── Environmental Justice ──
+  cfas:
+    url: https://services1.arcgis.com/taguadKoI1XFwivx/ArcGIS/rest/services/Equity_Focus_Areas_2023/FeatureServer/0
+    item: https://www.arcgis.com/home/item.html?id=c6274e182190403186438981ee64f2d1
+    cache: data/remote/env/cfas.parquet
+    description: WFRC Community Focus Areas 2023 (called Equity Focus Areas in the 2023 analysis)
+    category: EJ
+    code: CFAS
+    note: >-
+      Renamed from "Equity Focus Areas"; the 2023 code was EQFA. The layer holds only the 372 designated Census block groups
+      (poverty above 20 percent and/or racial and ethnic minority above 40 percent, 2020 ACS 5-year), so it needs no filter.
+      Identical to the earlier "Equity Focus Areas 2023 DRAFT" item (EFA2023_Data), which we no longer use.
+
+  # ── Floodplains ──
+  fldp:
+    # FEMA National Flood Hazard Layer, "Flood Hazard Zones" (layer 28). Nationwide (6.1 million polygons), so the server is asked
+    # for Utah only: DFIRM_ID starts with the state FIPS code (49). All seven study counties are included.
+    url: https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/28
+    where: "DFIRM_ID LIKE '49%'"
+    # 2023 used a WFRC-published copy of FEMA county downloads (Box Elder, Davis, Salt Lake, Weber only, edited April 2023):
+    # url: https://services1.arcgis.com/taguadKoI1XFwivx/arcgis/rest/services/floodplains/FeatureServer/0
+    item: https://www.arcgis.com/home/item.html?id=9100130e33034813833a938069b7bf79  # the 2023 WFRC copy
+    cache: data/remote/env/fldp.parquet
+    description: FEMA flood hazard zones, all of Utah (the analysis keeps zones AE/AH/AO/VE)
+    category: FP
+    code: FLDP
+    note: FEMA publishes the layer continuously, so the fetch date in the file matters. The 2023 rule on zones is applied in 1_prepare.qmd.
+
+  # ── Geological Hazards ──
+  qufl:
+    url: https://services.arcgis.com/ZzrwjTRez6FJiOq4/arcgis/rest/services/Utah_Quaternary_Faults_20201207/FeatureServer/1
+    item: https://www.arcgis.com/home/item.html?id=9c85978d0fb54570bc60bec467e2fa7f
+    cache: data/remote/env/qufl.parquet
+    description: Utah Quaternary Faults (Utah Geological Survey)
+    category: GH
+    code: QUFL
+
+  # ── Steep Slopes ──
+  stsl:
+    url: https://services1.arcgis.com/taguadKoI1XFwivx/arcgis/rest/services/wfrc_slopesover30_noholes_smallpiecesgone/FeatureServer/0
+    item: https://www.arcgis.com/home/item.html?id=d42f60e142dd4366a1c24aae4993f8e3
+    cache: data/remote/env/stsl.parquet
+    description: Slopes over 30 percent (WFRC-derived from DEM)
+    category: SS
+    code: STSL
+    note: >-
+      WFRC-published layer, derivation not documented in the 2023 repo (slope over 30 percent, probably from a DEM). Kept as is
+      on purpose (decision 2026-12-11): terrain does not change much between plans, so it is not rebuilt.
+
+  # ── Hydrological (National Wetlands Inventory, via the Utah Geological Survey) ──
+  # Active source: UGS. STILL TO CHECK with UGS: the services are named "...Test27June23" and carry no last-edit date,
+  # so confirm this is the current Utah NWI. Backups below if it is not.
+  ripa:
+    url: https://webmaps.geology.utah.gov/arcgis/rest/services/Wetlands/RiparianMappingtest27June23/MapServer/1
+    # backups:
+    #   USFWS National Wetlands Inventory, the original (nationwide, so it needs a Utah bbox; 28,792 polygons in the Utah box):
+    #     url: https://fwspublicservices.wim.usgs.gov/wetlandsmapservice/rest/services/Riparian/MapServer/0
+    #     bbox: [-114.06, 36.99, -109.03, 42.01]   # Utah, lon/lat
+    #   USFWS state download (GeoPackage zip, wetlands data for Utah; would need a zip_download type in ensure_layers):
+    #     https://documentst.ecosphere.fws.gov/wetlands/data/State-Downloads/UT_geopackage_wetlands.zip
+    #   WFRC copy from the 2023 preprocessing (8,387 polygons, edited 2023-04-25):
+    #     url: https://services1.arcgis.com/taguadKoI1XFwivx/arcgis/rest/services/riparians/FeatureServer/0
+    #     item: https://www.arcgis.com/home/item.html?id=58dc87c8dcff457d899ce0943750f352
+    cache: data/remote/env/ripa.parquet
+    description: Utah riparian areas (NWI), UGS statewide service
+    category: HY
+    code: RIPA
+    note: 2023 used UGRC's UT_Riparian.shp (https://gis.utah.gov/data/water/wetlands/) with no filter.
+  wetl:
+    url: https://webmaps.geology.utah.gov/arcgis/rest/services/Wetlands/WetlandMappingTest27June23/MapServer/2
+    # backups:
+    #   USFWS National Wetlands Inventory, the original (nationwide, so it needs a Utah bbox; 317,423 polygons incl. Riverine in the Utah box):
+    #     url: https://fwspublicservices.wim.usgs.gov/wetlandsmapservice/rest/services/Wetlands/MapServer/0
+    #     bbox: [-114.06, 36.99, -109.03, 42.01]   # Utah, lon/lat
+    #   USFWS state download (GeoPackage zip, wetlands data for Utah; would need a zip_download type in ensure_layers):
+    #     https://documentst.ecosphere.fws.gov/wetlands/data/State-Downloads/UT_geopackage_wetlands.zip
+    #   UGS older "Wetland Mapper V2" (non-riverine, 169,403 polygons):
+    #     https://webmaps.geology.utah.gov/arcgis/rest/services/Groundwater/Wetland_Mapper_V2/MapServer/5
+    #   WFRC copy from the 2023 preprocessing (non-riverine, simplified at 100 ft, 173,568 polygons, edited 2023-04-25):
+    #     url: https://services1.arcgis.com/taguadKoI1XFwivx/arcgis/rest/services/simplified_wetlands/FeatureServer/0
+    #     item: https://www.arcgis.com/home/item.html?id=4fc2862f90064eb898d5b70861ab7174
+    cache: data/remote/env/wetl.parquet
+    description: Utah wetlands (NWI), non-riverine, UGS statewide service
+    category: HY
+    code: WETL
+    note: >-
+      This UGS layer already excludes Riverine (that is its layer 3). 2023 used UGRC's UT_Wetlands.shp without Riverine,
+      then simplified at 100 ft (done in 1_prepare.qmd, not here).
+
+  # ── Open Space, Parks, and Recreation ──
+  lcpk:
+    url: https://services1.arcgis.com/99lidPhWCzftIe9K/arcgis/rest/services/UtahParksLocal/FeatureServer/0
+    item: https://www.arcgis.com/home/item.html?id=818536733987486b8082e4c5dec0a1dd
+    cache: data/remote/env/lcpk.parquet
+    description: Local Parks (UGRC)
+    category: OS
+    code: LCPK
+
+  lown:
+    # UGRC's open data portal lists this SITLA-maintained service as the statewide Land Ownership dataset (SGID LandOwnership),
+    # and UGRC does not host its own copy, so the SITLA service is the source. Native EPSG:26912, 16,050 polygons, edited 2026-11-23.
+    url: https://gis.trustlands.utah.gov/mapping/rest/services/Land_Ownership/FeatureServer/0
+    # newer schema from the same publisher (edited 2026-12-09; fields land_owner, land_mngr, pub_acc ...), not used because the 2023 rule needs the `owner` field:
+    # url: https://gis.trustlands.utah.gov/mapping/rest/services/Land_Ownership_Agency/FeatureServer/0
+    item: https://www.arcgis.com/home/item.html?id=929fe39efa1d43ac8b151c2898ad3efe  # 2023 item (gone)
+    cache: data/remote/env/lown.parquet
+    description: Land ownership for all of Utah (private, state, federal, tribal)
+    category: OS
+    code: LOWN
+
+  # ── Habitat and Wildlife (UDWR habitat) ──
+  elks:
+    url: https://services.arcgis.com/ZzrwjTRez6FJiOq4/arcgis/rest/services/Utah_Elk_Habitat/FeatureServer/0
+    item: https://www.arcgis.com/home/item.html?id=224dbcbdca174d3e8648a8b5693fd130
+    cache: data/remote/env/elks.parquet
+    description: Elk habitat (UDWR)
+    category: HW
+    code: ELKS
+  deer:
+    url: https://services.arcgis.com/ZzrwjTRez6FJiOq4/arcgis/rest/services/Utah_Mule_Deer_Habitat/FeatureServer/0
+    item: https://www.arcgis.com/home/item.html?id=a4ea235cef824862b560c693b4f7959b
+    cache: data/remote/env/deer.parquet
+    description: Mule deer habitat (UDWR)
+    category: HW
+    code: DEER
+  moos:
+    url: https://services.arcgis.com/ZzrwjTRez6FJiOq4/arcgis/rest/services/Utah_Moose_Habitat/FeatureServer/0
+    item: https://www.arcgis.com/home/item.html?id=e66c061ebd4346e3b16ed8786f5d5d78
+    cache: data/remote/env/moos.parquet
+    description: Moose habitat (UDWR)
+    category: HW
+    code: MOOS
+  bear:
+    url: https://services.arcgis.com/ZzrwjTRez6FJiOq4/arcgis/rest/services/Utah_Black_Bear_Habitat/FeatureServer/0
+    item: https://www.arcgis.com/home/item.html?id=6440f19a05c149b783baf1705e5f2a51
+    cache: data/remote/env/bear.parquet
+    description: Black bear habitat (UDWR)
+    category: HW
+    code: BEAR
+  goat:
+    url: https://services.arcgis.com/ZzrwjTRez6FJiOq4/arcgis/rest/services/Utah_Mountain_Goat_Habitat/FeatureServer/0
+    item: https://www.arcgis.com/home/item.html?id=b6b369f865d243399bfc80908426d31b
+    cache: data/remote/env/goat.parquet
+    description: Mountain goat habitat (UDWR)
+    category: HW
+    code: GOAT
+  dgrs:
+    url: https://services.arcgis.com/ZzrwjTRez6FJiOq4/arcgis/rest/services/Utah_Dusky_Grouse_Habitat/FeatureServer/0
+    item: https://www.arcgis.com/home/item.html?id=10382c7f5f384fc692d094fcb65bf251
+    cache: data/remote/env/dgrs.parquet
+    description: Dusky grouse habitat (UDWR)
+    category: HW
+    code: DGRS
+  chkr:
+    url: https://services.arcgis.com/ZzrwjTRez6FJiOq4/arcgis/rest/services/Utah_Chuckar_Habitat/FeatureServer/0
+    item: https://www.arcgis.com/home/item.html?id=97c6f7c74f704f84b687eb0746cc07ec
+    cache: data/remote/env/chkr.parquet
+    description: Chukar habitat (UDWR)
+    category: HW
+    code: CHKR
+  bisn:
+    url: https://services.arcgis.com/ZzrwjTRez6FJiOq4/arcgis/rest/services/Utah_Bison_Habitat/FeatureServer/0
+    item: https://www.arcgis.com/home/item.html?id=9bed043eb87641db88424d1080d03045
+    cache: data/remote/env/bisn.parquet
+    description: Bison habitat (UDWR)
+    category: HW
+    code: BISN
+  cstg:
+    url: https://services.arcgis.com/ZzrwjTRez6FJiOq4/arcgis/rest/services/Utah_Columbian_Sharptailed_Grouse_Habitat/FeatureServer/0
+    item: https://www.arcgis.com/home/item.html?id=c8e7ae2533d84a9a98268357dafa15da
+    cache: data/remote/env/cstg.parquet
+    description: Columbian sharp-tailed grouse habitat (UDWR)
+    category: HW
+    code: CSTG
+  caqu:
+    url: https://services.arcgis.com/ZzrwjTRez6FJiOq4/arcgis/rest/services/Utah_California_Quail_Habitat/FeatureServer/0
+    item: https://www.arcgis.com/home/item.html?id=d5dae6ecfc8d490b87f1f67fd4d16fd9
+    cache: data/remote/env/caqu.parquet
+    description: California quail habitat (UDWR)
+    category: HW
+    code: CAQU
+  cabs:
+    url: https://services.arcgis.com/ZzrwjTRez6FJiOq4/arcgis/rest/services/Utah_California_Bighorn_Sheep_Habitat/FeatureServer/0
+    item: https://www.arcgis.com/home/item.html?id=4c11e02a83f148dcafacbe203efc7432
+    cache: data/remote/env/cabs.parquet
+    description: California bighorn sheep habitat (UDWR; 2023 analysis used all features)
+    category: HW
+    code: CABS
+  btpg:
+    url: https://services.arcgis.com/ZzrwjTRez6FJiOq4/arcgis/rest/services/Utah_Band_tailed_Pigeon_Habitat/FeatureServer/0
+    item: https://www.arcgis.com/home/item.html?id=524a4c4b704244d4979b4d2b56f1d937
+    cache: data/remote/env/btpg.parquet
+    description: Band-tailed pigeon habitat (UDWR)
+    category: HW
+    code: BTPG
+
+  # ── Hazardous Materials & Contamination (Utah DEQ via UGRC) ──
+  bfwt:
+    url: https://services1.arcgis.com/99lidPhWCzftIe9K/arcgis/rest/services/BFTARGETED/FeatureServer/0
+    item: https://www.arcgis.com/home/item.html?id=630351c0db444fe7933a08eab40e573e
+    cache: data/remote/env/bfwt.parquet
+    description: Brownfields targeted for cleanup
+    category: HM
+    code: BFWT
+  bfnt:
+    url: https://services1.arcgis.com/99lidPhWCzftIe9K/arcgis/rest/services/BFNONTARGETED/FeatureServer/0
+    item: https://www.arcgis.com/home/item.html?id=5fd65304423d40b38b4d93e50698db70
+    cache: data/remote/env/bfnt.parquet
+    description: Brownfields not targeted for cleanup
+    category: HM
+    code: BFNT
+  fuds:
+    url: https://services1.arcgis.com/99lidPhWCzftIe9K/arcgis/rest/services/FUD/FeatureServer/0
+    item: https://www.arcgis.com/home/item.html?id=dbcdc13c51614d109102f1251fe9530b
+    cache: data/remote/env/fuds.parquet
+    description: Formerly Used Defense Sites
+    category: HM
+    code: FUDS
+  mmrp:
+    url: https://services1.arcgis.com/99lidPhWCzftIe9K/arcgis/rest/services/MMRP/FeatureServer/0
+    item: https://www.arcgis.com/home/item.html?id=c77c53794aeb4c448e1307b31c581909
+    cache: data/remote/env/mmrp.parquet
+    description: Military Munitions Response Program
+    category: HM
+    code: MMRP
+  nprl:
+    url: https://services1.arcgis.com/99lidPhWCzftIe9K/arcgis/rest/services/NPL/FeatureServer/0
+    item: https://www.arcgis.com/home/item.html?id=f9c01f05050c40d7b86dade7dd877cf9
+    cache: data/remote/env/nprl.parquet
+    description: CERCLA National Priorities List
+    category: HM
+    code: NPRL
+  sfst:
+    url: https://services1.arcgis.com/99lidPhWCzftIe9K/arcgis/rest/services/SITEREM/FeatureServer/0
+    item: https://www.arcgis.com/home/item.html?id=929a2e7a8d5347b8b3248a450cc42e33
+    cache: data/remote/env/sfst.parquet
+    description: CERCLA CERCLIS list (Superfund sites)
+    category: HM
+    code: SFST
+  icbz:
+    url: https://services1.arcgis.com/99lidPhWCzftIe9K/arcgis/rest/services/ICBUFFERZONES/FeatureServer/0
+    item: https://www.arcgis.com/home/item.html?id=d8ea2ca541724277b01726d98197da32
+    cache: data/remote/env/icbz.parquet
+    description: Environmental covenant (institutional control) buffer zones
+    category: HM
+    code: ICBZ
+  txri:
+    url: https://services1.arcgis.com/99lidPhWCzftIe9K/arcgis/rest/services/TRI/FeatureServer/0
+    item: https://www.arcgis.com/home/item.html?id=132ac94ba71d4e9b9bcffa57b07feb54
+    cache: data/remote/env/txri.parquet
+    description: Toxic Release Inventory
+    category: HM
+    code: TXRI
+  vcup:
+    url: https://services1.arcgis.com/99lidPhWCzftIe9K/arcgis/rest/services/VCP/FeatureServer/0
+    item: https://www.arcgis.com/home/item.html?id=e0316bc7899d4e4896e88fe3a46aafa8
+    cache: data/remote/env/vcup.parquet
+    description: Voluntary Cleanup Program
+    category: HM
+    code: VCUP
+
+# Layers used in 2023 whose ArcGIS Online item cannot be read any more (not fetched; not part of the analysis yet).
+# Each needs a current source: find it, then move it into `layers:` with a url.
+
+  # Utah DEQ Division of Waste Management and Radiation Control (UGRC does not host these, so the DEQ services are used)
+  hzwo:
+    url: https://services2.arcgis.com/NnxP4LZ3zX8wWmP9/arcgis/rest/services/data_GEO_HW/FeatureServer/0
+    item: https://www.arcgis.com/home/item.html?id=8e9e6310622043bca68ffc2298959126  # 2023 item (gone)
+    cache: data/remote/env/hzwo.parquet
+    description: Hazardous Waste & Used Oil Facilities (DWMRCHazWasteUsedOilFacilities, 1,330 points, edited 2024-12-03)
+    category: HM
+    code: HZWO
+  swln:
+    url: https://services2.arcgis.com/NnxP4LZ3zX8wWmP9/arcgis/rest/services/Solid_Waste_Facilities_gdb/FeatureServer/0
+    item: https://www.arcgis.com/home/item.html?id=1ce0d598a0e440558c63535661dc2399  # 2023 item (gone)
+    cache: data/remote/env/swln.parquet
+    description: Solid Waste Facilities (DWMRCSolidWasteFacilities, 365 points, edited 2024-12-02; no facility-type field)
+    category: HM
+    code: SWLN
+
+unresolved:
+  papr:
+    code: PAPR
+    category: OS
+    name: Public Access Properties (WMA)
+    item: https://www.arcgis.com/home/item.html?id=56aadb826ef3442db805553caf8126c0
+    issue: permission denied even with the WFRC login (item owned outside WFRC, or shared with a group we are not in)
+    idea: UDWR Wildlife Management Areas / public access properties
+    status: deferred   # decision 2026-12-11: owner to check who publishes it. Meanwhile the 2023 copy in data/raw/ (see `raw:`) is used

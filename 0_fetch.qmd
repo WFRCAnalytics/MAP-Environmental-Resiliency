@@ -1,0 +1,297 @@
+---
+title: "0 - Fetch inputs"
+subtitle: "Download every remote layer in full and check what we received"
+---
+
+## What this notebook does
+
+Every remote input is listed in `sources.yml`. `ensure_layers()` downloads each one **whole** into
+`data/remote/` as GeoParquet (only if it is not already cached), and we then look at what came back:
+how many features, what geometry and what fields. Nothing is filtered at download time, so the cache is
+always a complete copy of the service (analysis filters are applied in `1_prepare.qmd`).
+
+To re-download a layer (for example after the RTP preferred scenario is updated):
+`ensure_layers([...], force=["rtp_at_lines"])`, or delete its file in `data/remote/`.
+
+```{python}
+#| label: setup
+import json
+import os
+import sys
+from datetime import datetime, timezone
+
+import duckdb
+import pandas as pd
+import requests
+from dotenv import load_dotenv
+
+sys.path.insert(0, "_src")
+from layer_cache import ROOT, ensure_layers, describe_cache, load_sources
+
+SRC = load_sources()
+con = duckdb.connect()
+con.execute("INSTALL spatial; LOAD spatial;")
+
+RTP_KEYS = [k for k in SRC["layers"] if k.startswith("rtp_")]
+ENV_KEYS = [k for k, e in SRC["layers"].items() if "category" in e]   # layers that belong to an environmental category
+print(len(RTP_KEYS), "RTP project layers,", len(ENV_KEYS), "environmental layers")
+```
+
+## RTP 2027 projects
+
+These layers are private, so `ensure_layers()` signs in with the credentials in `.env`.
+The preferred scenario is still a draft, so the fetch time and the service's last-edit date matter;
+they are stored in each file and listed below.
+
+```{python}
+#| label: fetch-rtp
+L = ensure_layers(RTP_KEYS)
+```
+
+```{python}
+#| label: summary-rtp
+rows = []
+for k in RTP_KEYS:
+    p = L[k].as_posix()
+    n, gt = con.execute(f"SELECT count(*), any_value(ST_GeometryType(geom)) FROM '{p}'").fetchone()
+    uniq = con.execute(f"SELECT count(DISTINCT plan_id) FROM '{p}'").fetchone()[0]
+    nulls = con.execute(f"SELECT count(*) FROM '{p}' WHERE plan_id IS NULL").fetchone()[0]
+    rows.append({"layer": k, "features": n, "geometry": gt, "distinct plan_id": uniq, "null plan_id": nulls})
+pd.DataFrame(rows)
+```
+
+A project can be split into several features, and the same `plan_id` can appear in more than one layer,
+so we check how plan IDs and modes line up across all six layers.
+
+```{python}
+#| label: rtp-ids
+union = " UNION ALL ".join(
+    f"SELECT '{k}' AS layer, plan_id, mode, name FROM '{L[k].as_posix()}'" for k in RTP_KEYS
+)
+con.execute(f"CREATE OR REPLACE TEMP TABLE rtp AS {union}")
+print(con.execute("SELECT count(*) AS features, count(DISTINCT plan_id) AS plan_ids FROM rtp").fetchone())
+con.execute("SELECT layer, mode, count(*) AS features, count(DISTINCT plan_id) AS plan_ids FROM rtp GROUP BY ALL ORDER BY 1, 2").df()
+```
+
+```{python}
+#| label: rtp-dup-ids
+# plan_ids that appear in more than one layer (would collide if used as the only key)
+con.execute("""
+    SELECT plan_id, string_agg(DISTINCT layer, ', ') AS layers, count(*) AS features
+    FROM rtp WHERE plan_id IS NOT NULL
+    GROUP BY plan_id HAVING count(DISTINCT layer) > 1 ORDER BY plan_id LIMIT 20
+""").df()
+```
+
+## Floodplains: FEMA National Flood Hazard Layer
+
+Floodplains come from the original source, FEMA's National Flood Hazard Layer (NFHL), "Flood Hazard Zones" layer. It covers the
+whole country (6.1 million polygons), so this is one of the layers where the server is asked for a subset: `sources.yml` has
+`where: DFIRM_ID LIKE '49%'`, which selects Utah (`DFIRM_ID` begins with the state FIPS code). Everything else, including the choice of
+flood zones, is decided later in `1_prepare.qmd`.
+
+```{python}
+#| label: fetch-fema
+L.update(ensure_layers(["fldp"]))
+```
+
+What did we get? Counts of flood zones, and which counties' studies (`DFIRM_ID`) are included:
+
+```{python}
+#| label: summary-fema
+p = L["fldp"].as_posix()
+con.sql(f"""
+    SELECT FLD_ZONE, count(*) AS polygons, round(sum(ST_Area(geom)) / 2589988.11) AS sq_miles
+    FROM '{p}' GROUP BY FLD_ZONE ORDER BY polygons DESC
+""")
+```
+
+```{python}
+#| label: summary-fema-counties
+con.sql(f"""
+    -- DFIRM_ID = state FIPS (49) + county FIPS + a letter, for county studies
+    SELECT substr(DFIRM_ID, 3, 3) AS county_fips, DFIRM_ID, count(*) AS polygons
+    FROM '{p}' GROUP BY ALL ORDER BY county_fips
+""")
+```
+
+## Environmental layers
+
+```{python}
+#| label: fetch-env
+L.update(ensure_layers(ENV_KEYS))
+```
+
+```{python}
+#| label: summary-env
+rows = []
+for k in ENV_KEYS:
+    e = SRC["layers"][k]
+    p = L[k].as_posix()
+    total, gt = con.execute(f"SELECT count(*), string_agg(DISTINCT ST_GeometryType(geom), '/') FROM '{p}'").fetchall()[0]
+    rows.append({"key": k, "code": e["code"], "category": e["category"], "geometry": gt,
+                 "features": total})
+env_summary = pd.DataFrame(rows)
+env_summary
+```
+
+```{python}
+#| label: check-nonempty
+empty = env_summary[env_summary["features"] == 0]
+assert empty.empty, f"layers with no features: {empty['key'].tolist()}"
+print("every layer has at least one feature")
+```
+
+## Census geography and ACS tables
+
+These two inputs are used to rebuild the Community Focus Areas in `1_prepare.qmd`.
+
+**Block-group shapes** come from the Census TIGERweb ArcGIS service, so `ensure_layers()` fetches them like any other layer
+(the service is nationwide, so `sources.yml` asks the server for Utah only):
+
+```{python}
+#| label: fetch-bg
+L.update(ensure_layers(["bg_2024"]))
+```
+
+**ACS tables** come from the Census Data API, not from ArcGIS. Each entry under `tables:` in `sources.yml` is requested whole
+(every variable of the table, every block group in Utah) and saved as Parquet. The API key is read from `.env` and is never saved.
+The loop below does the same five steps for each table: skip if cached, request, write the response to a JSON file,
+read it with DuckDB, and save it as Parquet with a record of where it came from.
+
+```{python}
+#| label: fetch-acs
+load_dotenv()
+census_key = os.getenv("CENSUS_API_KEY")
+assert census_key, "Set CENSUS_API_KEY in .env (see .env.example)."
+
+for key, e in SRC["tables"].items():
+    path = ROOT / e["cache"]
+    if path.exists():
+        print(f"[cached ] {key}")
+        continue
+
+    # 1. request the whole table: first row of the response is the column names, the other rows are block groups
+    url = f"https://api.census.gov/data/{e['vintage']}/acs/acs5"
+    response = requests.get(url, params={"get": f"group({e['group']})", "for": e["geography"]["for"],
+                                         "in": e["geography"]["in"], "key": census_key}, timeout=300)
+    response.raise_for_status()
+    rows = response.json()
+
+    # 2. write one JSON record per block group, so DuckDB can read the columns by name
+    json_path = ROOT / "data" / "temp" / f"{key}.json"
+    json_path.parent.mkdir(parents=True, exist_ok=True)
+    json_path.write_text(json.dumps([dict(zip(rows[0], row)) for row in rows[1:]]))
+
+    # 3. read it with DuckDB and save as Parquet, with the provenance stored inside the file
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fetched = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    geography = f"{e['geography']['for']} in {e['geography']['in']}"
+    con.sql(f"""
+        COPY (SELECT * FROM read_json('{json_path.as_posix()}'))
+        TO '{path.as_posix()}' (FORMAT parquet, COMPRESSION zstd,
+            KV_METADATA {{'source_url': '{url}', 'vintage': '{e['vintage']}', 'table': '{e['group']}',
+                          'geography': '{geography}', 'fetched_utc': '{fetched}', 'feature_count': '{len(rows) - 1}'}})
+    """)
+    json_path.unlink()
+    print(f"[fetch  ] {key}: {len(rows) - 1:,} block groups, {len(rows[0])} columns")
+```
+
+```{python}
+#| label: summary-acs
+acs_tables = {key: ROOT / e["cache"] for key, e in SRC["tables"].items()}
+for key, path in acs_tables.items():
+    print(key, con.sql(f"SELECT count(*) FROM '{path.as_posix()}'").fetchall()[0][0], "rows")
+```
+
+## Offline inputs (`data/raw/`)
+
+One layer has no working online source yet, so it is deferred: **Public Access Properties** (`PAPR`, Utah Division of Wildlife Resources
+properties open to the public, such as wildlife management areas). Until a source is found we use the copy saved by the 2023 analysis,
+the layer `PAPR_orig_fltr` in `process.gdb` (277 polygons, statewide, Web Mercator). It is reprojected to EPSG:26912 and saved to
+`data/raw/`, which is tracked in git, so the rest of the process does not depend on the original file. The step below only runs when
+`data/raw/papr_2023.parquet` is missing; replace this input when a current service is found.
+
+```{python}
+#| label: raw-papr
+fp_papr = ROOT / "data" / "raw" / "papr_2023.parquet"
+# the 2023 geodatabase is kept outside the repository, as a zip; GDAL reads it in place through /vsizip
+fp_papr_source = "/vsizip/D:/Environmental Resiliency - Bill Copy (Temp)/intermediate/process.gdb.zip"
+
+if fp_papr.exists():
+    print("[cached ] papr_2023")
+else:
+    con.sql("SET geometry_always_xy = true")
+    con.sql(f"""
+        COPY (
+            -- 1. the 2023 layer, as saved (Web Mercator)
+            SELECT * EXCLUDE (Shape),
+                   -- 2. reprojected to the project coordinate system (ST_Transform leaves the result unlabeled, so the CRS is set)
+                   ST_SetCRS(ST_Transform(Shape, 'EPSG:3857', 'EPSG:26912'), 'EPSG:26912') AS geom
+            FROM ST_Read('{fp_papr_source}', layer = 'PAPR_orig_fltr')
+        ) TO '{fp_papr.as_posix()}' (FORMAT parquet, COMPRESSION zstd, KV_METADATA {{
+            'source': '2023 analysis, process.gdb layer PAPR_orig_fltr (copy kept by WFRC)',
+            'note': 'temporary stand-in until a current service is found; geometry not repaired (21 invalid polygons)',
+            'crs': 'EPSG:26912'}})
+    """)
+    print("[built  ] papr_2023")
+
+con.sql(f"""
+    SELECT count(*) AS polygons, count(*) FILTER (WHERE NOT ST_IsValid(geom)) AS invalid_geometry,
+           any_value(ST_CRS(geom)) AS crs, round(min(ST_XMin(geom))) AS min_easting
+    FROM '{fp_papr.as_posix()}'
+""")
+```
+
+## Check the coordinate system
+
+All cached geometry should be stored in EPSG:26912 (NAD83 / UTM 12N, meters), asked from the service directly.
+
+```{python}
+#| label: check-crs
+bad = []
+for k, p in L.items():
+    crs = con.sql(f"SELECT ST_CRS(geom) FROM '{p.as_posix()}' LIMIT 1").fetchall()[0][0]
+    x = con.sql(f"SELECT ST_XMin(ST_Extent_Agg(geom)) FROM '{p.as_posix()}'").fetchall()[0][0]
+    if crs != "EPSG:26912" or not (100_000 < x < 900_000):   # UTM 12N eastings; lon/lat would be about -112
+        bad.append((k, crs, x))
+assert not bad, bad
+print("all", len(L), "layers are EPSG:26912")
+```
+
+## Provenance of the local cache
+
+`skipped_oids` lists features the server could not return at all; it should normally be empty. Coordinates are requested rounded to 0.1 mm
+(`geometry_precision` = 4 decimals in meters), which removes no vertices.
+
+```{python}
+#| label: provenance
+describe_cache()
+```
+
+### Are all layers fetched the same way?
+
+Every layer must be fetched with the same settings, or the cache is not reproducible. The downloader records the coordinate
+rounding (`GEOMETRY_PRECISION`, decimals of a meter) in each file. A layer with a different value, or none, was fetched by an
+older version of the downloader and should be fetched again (`ensure_layers([...], force=[...])`).
+
+```{python}
+#| label: check-precision
+from arcgis_utils import GEOMETRY_PRECISION
+
+prov = describe_cache(list(L))
+stale = prov[prov["geometry_precision"] != str(GEOMETRY_PRECISION)][["key", "fetched_utc", "geometry_precision"]]
+print(f"{len(prov) - len(stale)} of {len(prov)} layers fetched with geometry precision {GEOMETRY_PRECISION}")
+stale
+```
+
+## Inputs still to resolve
+
+These 2023 layers have no readable ArcGIS Online item any more (listed under `unresolved:` in `sources.yml`,
+with the old item link). They are not part of the analysis until a current source is found. A `status` of `deferred` means
+the source search is parked on purpose.
+
+```{python}
+#| label: unresolved
+pd.DataFrame(SRC["unresolved"].values())[["code", "category", "name", "status", "issue", "idea", "item"]]
+```

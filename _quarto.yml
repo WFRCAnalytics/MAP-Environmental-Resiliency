@@ -1,0 +1,31 @@
+project:
+  type: website
+  output-dir: _docs
+  render:
+    - index.qmd
+    - "[0-9]*.qmd"
+
+website:
+  title: "Environmental Impact and Resiliency - 2027 RTP"
+  navbar:
+    left:
+      - href: index.qmd
+        text: Overview
+      - href: 0_fetch.qmd
+        text: "0 Fetch"
+      - href: 1_prepare.qmd
+        text: "1 Prepare"
+
+format:
+  html:
+    theme: cosmo
+    toc: true
+    code-fold: show
+    code-tools: true
+    df-print: paged
+    embed-resources: false
+
+jupyter: python3
+execute:
+  warning: false
+  echo: true

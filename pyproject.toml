@@ -1,0 +1,23 @@
+[project]
+name = "map-environmental-resiliency"
+version = "0.1.0"
+description = "WFRC Environmental Impact and Resiliency analysis for the 2027 RTP: data pipeline (Quarto) and web map"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "duckdb>=2.0,<3",   # spatial extension is loaded via INSTALL/LOAD spatial
+    "pandas",
+    "pyarrow",
+    "geopandas",        # exploration, quick maps (.explore()) and plotting only
+    "folium",
+    "mapclassify",
+    "matplotlib",
+    "requests",
+    "pyyaml",
+    "python-dotenv",
+    "ipykernel",        # Quarto runs the .qmd files through Jupyter
+    "jupyter-cache",
+]
+
+[tool.uv]
+link-mode = "copy"

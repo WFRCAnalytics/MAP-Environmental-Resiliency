@@ -1,0 +1,448 @@
+---
+title: "1 - Prepare"
+subtitle: "Build and clean the inputs the distance analysis needs"
+author:
+  - name: Pukar Bhandari
+    email: pukar.bhandari@wfrc.utah.gov
+    affiliation:
+      - name: Wasatch Front Regional Council
+        url: "https://wfrc.utah.gov/"
+date: "2026-12-11"
+---
+
+This notebook holds the preparation steps, one section each. Everything here reads from `data/remote/` (fetched in
+`0_fetch.qmd`) and writes to `data/temp/`.
+
+1. **Community Focus Areas**: rebuilt from the latest ACS, because the published layer is the 2023 version. *(this section)*
+2. Layer filters: which features of each downloaded layer the analysis uses. *(this section)*
+3. The 100 ft wetland simplification. *(to do)*
+4. RTP projects: clean, and cut lines into 0.125-mile segments. *(to do)*
+
+# Environment Setup
+
+## Libraries
+
+```{python}
+#| label: setup-libraries
+import sys
+
+import duckdb
+import geopandas as gpd      # only used to draw the maps
+import matplotlib.pyplot as plt
+import pandas as pd
+
+sys.path.insert(0, "_src")
+from layer_cache import ROOT as ROOT_DIR, ensure_layers, load_sources
+```
+
+## Project Configuration
+
+```{python}
+#| label: setup-config
+SRC = load_sources()                                       # sources.yml: what was downloaded, and from where
+DIR_TEMP = ROOT_DIR / "data" / "temp"                      # output: intermediate layers made in this notebook
+
+COUNTIES = SRC["study_area"]["counties"]                   # FIPS -> name: the counties in scope for 2027
+COUNTIES_2023 = ["003", "011", "035", "049", "057"]        # the five counties the published 2023 layer covers
+
+CRS_UTM = "EPSG:26912"                                     # NAD83 / UTM zone 12N (meters): every cached layer is stored in this
+```
+
+## Initialize Database
+
+We use DuckDB for all cleaning and processing, spatial and non-spatial. It is an in-memory database: every table below is rebuilt
+from the Parquet files each time the notebook runs. `geometry_always_xy` makes coordinate order x, y everywhere.
+
+```{python}
+#| label: setup-db
+con = duckdb.connect()
+con.sql("INSTALL spatial; LOAD spatial;")
+con.sql("SET geometry_always_xy = true")
+pd.set_option("display.width", 200)
+```
+
+# 1. Community Focus Areas (CFAs)
+
+## Method
+
+WFRC's CFAs are Census block groups that meet either of two conditions (documentation:
+[Community Focus Areas 2023](https://data.wfrc.utah.gov/datasets/c6274e182190403186438981ee64f2d1/about)):
+
+| Condition | Table | Measure | Threshold |
+|---|---|---|---|
+| Low income | ACS C17002 (ratio of income to poverty level) | people with income below the poverty level (categories 002 and 003) divided by everyone for whom poverty is determined (001) | more than **20%** |
+| Racial and ethnic minority | ACS B03002 (Hispanic or Latino origin by race) | people who are not "White alone, not Hispanic" divided by total population | more than **40%** |
+
+Both thresholds are about one standard deviation above the regional mean.
+
+**Density cutoff.** WFRC may adjust a CFA whose block-group population density is under 500 people per square mile, to remove large
+non-residential areas. We have no land-use data to trim boundaries, so we apply the cutoff **to the whole block group**: a block group under
+500 people per square mile (population divided by land area) is not a CFA, even if it meets a percentage rule. This is stricter than
+WFRC's 2023 layer, which kept some of these areas after trimming them; the check below shows exactly which ones.
+
+We do not build `HighSD` or `New` from the 2023 layer, since nothing downstream needs them.
+
+```{python}
+#| label: thresholds
+POV_THRESHOLD = 0.20   # share of people below poverty
+MIN_THRESHOLD = 0.40   # share of people who are not White alone, not Hispanic
+MIN_DENSITY = 500      # people per square mile of land; block groups below this are not CFAs
+```
+
+## Load the ACS tables and block-group shapes
+
+All of Utah is downloaded; we filter to the study counties afterwards.
+
+```{python}
+#| label: load
+T = {key: ROOT_DIR / e["cache"] for key, e in SRC["tables"].items()}   # downloaded in 0_fetch.qmd
+G = ensure_layers(["bg_2024", "cfas"])
+
+# small lookup tables for DuckDB: the study counties and the five counties the 2023 layer covered
+counties = pd.DataFrame({"county_fips": list(COUNTIES), "county": list(COUNTIES.values())})
+counties_2023 = pd.DataFrame({"county_fips": COUNTIES_2023})
+counties
+```
+
+## Step 1: gather the inputs for both vintages
+
+One table with one row per block group and ACS vintage, joining three sources:
+
+- **Poverty** (ACS C17002): `001` is everyone for whom poverty is determined; `002` and `003` are those below the poverty level (under 0.50, and 0.50 to 0.99 of it).
+- **Race and ethnicity** (ACS B03002): `001` is total population; `003` is "White alone, not Hispanic or Latino". Everyone else is the minority population.
+- **Land area** straight from the Census block-group shapes (`AREALAND`, in square metres; 2,589,988 square metres make a square mile).
+
+The 2016-2020 and 2020-2024 ACS use the same 2,020 block groups, so one set of shapes serves both. The `GEO_ID` ends with the 12-digit block-group `geoid`.
+
+```{python}
+#| label: step-gather
+con.sql(f"""
+    -- one row per block group and vintage; unique key: (vintage, geoid)
+    CREATE OR REPLACE TABLE acs AS
+    SELECT 2020 AS vintage, right(p.GEO_ID, 12) AS geoid, replace(p.NAME, '; ', ', ') AS name,
+           TRY_CAST(p.C17002_001E AS DOUBLE) AS pov_universe,
+           TRY_CAST(p.C17002_002E AS DOUBLE) AS below_050,
+           TRY_CAST(p.C17002_003E AS DOUBLE) AS from_050_to_099,
+           TRY_CAST(r.B03002_001E AS DOUBLE) AS population,
+           TRY_CAST(r.B03002_003E AS DOUBLE) AS white_not_hispanic,
+           g.AREALAND / 2589988.11           AS sq_miles
+    FROM '{T['acs2020_c17002'].as_posix()}' p
+    JOIN '{T['acs2020_b03002'].as_posix()}' r ON r.GEO_ID = p.GEO_ID
+    JOIN '{G['bg_2024'].as_posix()}'        g ON g.GEOID  = right(p.GEO_ID, 12)
+    UNION ALL
+    SELECT 2024, right(p.GEO_ID, 12), replace(p.NAME, '; ', ', '),
+           TRY_CAST(p.C17002_001E AS DOUBLE), TRY_CAST(p.C17002_002E AS DOUBLE), TRY_CAST(p.C17002_003E AS DOUBLE),
+           TRY_CAST(r.B03002_001E AS DOUBLE), TRY_CAST(r.B03002_003E AS DOUBLE),
+           g.AREALAND / 2589988.11
+    FROM '{T['acs2024_c17002'].as_posix()}' p
+    JOIN '{T['acs2024_b03002'].as_posix()}' r ON r.GEO_ID = p.GEO_ID
+    JOIN '{G['bg_2024'].as_posix()}'        g ON g.GEOID  = right(p.GEO_ID, 12)
+""")
+con.sql("SELECT * FROM acs LIMIT 5")
+```
+
+**Check on the area.** `AREALAND` is land only, which is what "people per square mile" should use. Against the shapes themselves:
+the shapes' area equals land plus water for every block group, and using land plus water instead would change the 500 cutoff for only two block groups.
+
+```{python}
+#| label: check-area
+con.sql(f"""
+    SELECT count(*)                                                    AS block_groups,
+           round(sum(AREALAND)  / 2589988.11)                          AS land_sq_miles,
+           round(sum(AREAWATER) / 2589988.11)                          AS water_sq_miles,
+           round(sum(ST_Area(geom)) / 2589988.11)                      AS shape_sq_miles,
+           count(*) FILTER (WHERE abs(ST_Area(geom) - (AREALAND + AREAWATER)) / (AREALAND + AREAWATER) < 0.02) AS shape_equals_land_plus_water,
+           count(*) FILTER (WHERE AREALAND = 0)                        AS no_land
+    FROM '{G['bg_2024'].as_posix()}'
+""")
+```
+
+Census uses large negative numbers (such as -666666666) for "not available". We turn those into missing values:
+
+```{python}
+#| label: step-gather-clean
+con.sql("UPDATE acs SET pov_universe       = NULL WHERE pov_universe       < 0")
+con.sql("UPDATE acs SET below_050          = NULL WHERE below_050          < 0")
+con.sql("UPDATE acs SET from_050_to_099    = NULL WHERE from_050_to_099    < 0")
+con.sql("UPDATE acs SET population         = NULL WHERE population         < 0")
+con.sql("UPDATE acs SET white_not_hispanic = NULL WHERE white_not_hispanic < 0")
+con.sql("SELECT vintage, count(*) AS block_groups, count(*) FILTER (WHERE pov_universe IS NULL OR population IS NULL) AS with_missing_values FROM acs GROUP BY vintage ORDER BY vintage")
+```
+
+## Step 2: measures and rules
+
+Calculate the poverty share, the minority share and the density, then apply the three rules.
+A block group is a CFA when it meets the poverty rule **or** the minority rule, **and** it meets the density cutoff.
+A missing value cannot meet a rule, so it counts as "no". Each column can use the ones defined above it.
+
+```{python}
+#| label: step-measures
+con.sql(f"""
+    -- one row per block group and vintage; unique key: (vintage, geoid)
+    CREATE OR REPLACE TABLE bg AS
+    SELECT vintage, geoid, name, substr(geoid, 3, 3) AS county_fips,
+           population, sq_miles, pov_universe,
+           population - white_not_hispanic                   AS minority,
+           below_050 + from_050_to_099                       AS poverty,
+           poverty / NULLIF(pov_universe, 0)                 AS pct_poverty,
+           minority / NULLIF(population, 0)                  AS pct_minority,
+           population / NULLIF(sq_miles, 0)                  AS people_per_sq_mile,
+           COALESCE(pct_poverty        > {POV_THRESHOLD}, false) AS meets_poverty,
+           COALESCE(pct_minority       > {MIN_THRESHOLD}, false) AS meets_minority,
+           COALESCE(people_per_sq_mile >= {MIN_DENSITY},  false) AS meets_density,
+           (meets_poverty OR meets_minority)                     AS is_rule,   -- a percentage rule is met
+           (meets_poverty OR meets_minority) AND meets_density   AS is_cfa     -- ... and the density cutoff
+    FROM acs
+""")
+con.sql("SELECT vintage, count(*) AS block_groups, count(*) FILTER (WHERE is_rule) AS meets_a_rule, count(*) FILTER (WHERE is_cfa) AS cfa FROM bg GROUP BY vintage ORDER BY vintage")
+```
+
+## Check: can we reproduce the published 2023 layer?
+
+The 2023 layer says it used the 2020 ACS 5-year. We apply the rules to that vintage, in the five counties the layer covers,
+and compare with the 372 published areas (matched by block-group name, since the layer has no GEOID).
+
+```{python}
+#| label: step-published
+con.sql(f"""
+    CREATE OR REPLACE TABLE published AS
+    SELECT Geography AS name, Population AS pub_population, Pov AS pub_poverty, Min_ AS pub_minority,
+           PctPov AS pub_pct_poverty, PctMin AS pub_pct_minority
+    FROM '{G['cfas'].as_posix()}'
+""")
+con.sql("""
+    CREATE OR REPLACE TABLE check2020 AS
+    SELECT b.*, p.name IS NOT NULL AS in_published,
+           p.pub_population, p.pub_poverty, p.pub_minority, p.pub_pct_poverty, p.pub_pct_minority
+    FROM bg b
+    LEFT JOIN published p ON p.name = b.name
+    WHERE b.vintage = 2020 AND b.county_fips IN (SELECT county_fips FROM counties_2023)
+""")
+con.sql("""
+    SELECT count(*) FILTER (WHERE in_published)                                              AS published_found,
+           count(*) FILTER (WHERE in_published AND population = pub_population)              AS same_population,
+           count(*) FILTER (WHERE in_published AND poverty    = pub_poverty)                 AS same_poverty_count,
+           count(*) FILTER (WHERE in_published AND minority   = pub_minority)                AS same_minority_count,
+           count(*) FILTER (WHERE in_published AND abs(pct_poverty  - pub_pct_poverty)  < 0.001) AS same_pct_poverty,
+           count(*) FILTER (WHERE in_published AND abs(pct_minority - pub_pct_minority) < 0.001) AS same_pct_minority
+    FROM check2020
+""")
+```
+
+```{python}
+#| label: step-published-crosstab
+con.sql("""
+    SELECT is_rule AS meets_a_percentage_rule, in_published AS in_the_published_layer, count(*) AS block_groups
+    FROM check2020 GROUP BY ALL ORDER BY ALL
+""")
+```
+
+Every published area meets a percentage rule, and the inputs match exactly. The rules alone give a few more block groups than WFRC published
+(no published area is missed). Now with the density cutoff applied:
+
+```{python}
+#| label: step-published-crosstab-density
+con.sql("""
+    SELECT is_cfa AS cfa_with_density_cutoff, in_published AS in_the_published_layer, count(*) AS block_groups
+    FROM check2020 GROUP BY ALL ORDER BY ALL
+""")
+```
+
+```{python}
+#| label: counts
+n_pub, n_rule, n_cfa, n_removed, n_extra = con.execute("""
+    SELECT count(*) FILTER (WHERE in_published), count(*) FILTER (WHERE is_rule), count(*) FILTER (WHERE is_cfa),
+           count(*) FILTER (WHERE in_published AND NOT is_cfa), count(*) FILTER (WHERE is_cfa AND NOT in_published)
+    FROM check2020
+""").fetchall()[0]
+```
+
+With the 2020 ACS, the percentage rules alone flag **`{python} n_rule`** block groups in the five counties; WFRC published **`{python} n_pub`**.
+Adding the density cutoff gives **`{python} n_cfa`**: it drops **`{python} n_removed`** areas WFRC kept (after trimming them) and still leaves
+**`{python} n_extra`** that WFRC did not publish. The two lists:
+
+**Published by WFRC, removed by the cutoff** (density under 500 people per square mile):
+
+```{python}
+#| label: removed
+con.sql("""
+    SELECT name, population, round(sq_miles, 1) AS sq_miles, round(people_per_sq_mile, 1) AS people_per_sq_mile
+    FROM check2020 WHERE in_published AND NOT is_cfa ORDER BY people_per_sq_mile
+""")
+```
+
+**Flagged here, not published by WFRC**:
+
+```{python}
+#| label: extras
+con.sql("""
+    SELECT name, population, round(pct_poverty, 3) AS pct_poverty, round(pct_minority, 3) AS pct_minority,
+           round(sq_miles, 2) AS sq_miles, round(people_per_sq_mile) AS people_per_sq_mile
+    FROM check2020 WHERE is_cfa AND NOT in_published ORDER BY people_per_sq_mile
+""")
+```
+
+We cannot explain the remaining differences from the published documentation, so they are noted and left as they are.
+
+## Build the 2027 Community Focus Areas (ACS 2020-2024)
+
+Keep the seven study counties of the 2024 vintage and add the county name.
+
+```{python}
+#| label: build-2027
+con.sql("""
+    -- 2024-vintage block groups of the study counties; unique key: geoid
+    CREATE OR REPLACE TABLE cfa27 AS
+    SELECT b.*, c.county
+    FROM bg b JOIN counties c USING (county_fips)
+    WHERE b.vintage = 2024
+""")
+con.sql("""
+    SELECT coalesce(county, 'All counties') AS county,
+           count(*)                                                AS block_groups,
+           count(*) FILTER (WHERE is_cfa)                          AS cfa,
+           count(*) FILTER (WHERE is_cfa AND meets_poverty)        AS low_income,
+           count(*) FILTER (WHERE is_cfa AND meets_minority)       AS minority,
+           count(*) FILTER (WHERE is_cfa AND meets_poverty AND meets_minority) AS both,
+           count(*) FILTER (WHERE is_rule AND NOT meets_density)   AS removed_low_density
+    FROM cfa27 GROUP BY ROLLUP (county) ORDER BY county NULLS LAST
+""")
+```
+
+`removed_low_density` counts block groups that meet a percentage rule but fall under the density cutoff.
+Block groups with no population or no poverty universe cannot meet a percentage rule, so they are never CFAs:
+
+```{python}
+#| label: nulls
+con.sql("SELECT name, population, pov_universe FROM cfa27 WHERE pct_poverty IS NULL OR pct_minority IS NULL")
+```
+
+## Compare with 2023
+
+The 2023 layer and the 2020-2024 ACS use the same 2,020 block groups, so areas compare directly by GEOID.
+
+```{python}
+#| label: compare
+con.sql("""
+    -- one row per study-county block group; unique key: geoid
+    CREATE OR REPLACE TABLE compare AS
+    WITH published_2023 AS (
+        -- 1. GEOIDs of the published areas (the layer only has names, so match on name in the 2020 vintage)
+        SELECT bg.geoid
+        FROM published p
+        JOIN bg ON bg.name = p.name AND bg.vintage = 2020
+    )
+    -- 2. every 2027 block group, flagged for each year
+    SELECT n.geoid,
+           n.geoid IN (SELECT geoid FROM published_2023) AS in_2023,
+           n.is_cfa                                      AS in_2027
+    FROM cfa27 n
+""")
+con.sql("""
+    SELECT count(*) FILTER (WHERE in_2023)                    AS published_2023,
+           count(*) FILTER (WHERE in_2027)                    AS rebuilt_2027,
+           count(*) FILTER (WHERE in_2023 AND in_2027)        AS in_both,
+           count(*) FILTER (WHERE in_2027 AND NOT in_2023)    AS new_in_2027,
+           count(*) FILTER (WHERE in_2023 AND NOT in_2027)    AS no_longer_in_2027
+    FROM compare
+""")
+```
+
+```{python}
+#| label: map
+geo = con.execute(f"""
+    SELECT c.geoid, c.in_2023, c.in_2027, ST_AsWKB(g.geom) AS wkb
+    FROM compare c JOIN '{G['bg_2024'].as_posix()}' g ON g.GEOID = c.geoid
+""").df()
+gdf = gpd.GeoDataFrame(geo.drop(columns="wkb"), geometry=gpd.GeoSeries.from_wkb(geo.wkb.map(bytes)), crs="EPSG:26912")
+
+fig, ax = plt.subplots(1, 2, figsize=(13, 7))
+for a, (title, col) in zip(ax, [("2023 published", "in_2023"), ("2027 rebuilt (2020-2024 ACS)", "in_2027")]):
+    gdf.plot(ax=a, color="#eef1f0", edgecolor="#ffffff", linewidth=0.1)
+    gdf[gdf[col]].plot(ax=a, color="#1e5b8a", edgecolor="#ffffff", linewidth=0.1)
+    a.set_title(title); a.set_axis_off(); a.set_xlim(380000, 480000); a.set_ylim(4440000, 4640000)   # Wasatch Front
+plt.tight_layout(); plt.show()
+```
+
+## Save
+
+```{python}
+#| label: save
+# Write to a temporary name first and rename when finished, so an interrupted write is never mistaken for a finished file.
+fp_cfa = DIR_TEMP / "cfas_2027.parquet"
+fp_tmp = DIR_TEMP / "cfas_2027.parquet.tmp"
+
+con.sql(f"""
+    COPY (
+        -- 1. the CFAs, with their attributes
+        SELECT n.geoid, n.name, n.county, n.population, n.minority, n.pct_minority, n.pov_universe, n.poverty, n.pct_poverty,
+               n.meets_poverty, n.meets_minority, n.sq_miles, n.people_per_sq_mile,
+               g.geom                                   -- 2. the block-group shape (already {CRS_UTM})
+        FROM cfa27 n
+        JOIN '{G['bg_2024'].as_posix()}' g ON g.GEOID = n.geoid
+        WHERE n.is_cfa
+        ORDER BY n.geoid
+    ) TO '{fp_tmp.as_posix()}' (FORMAT parquet, COMPRESSION zstd)
+""")
+fp_tmp.replace(fp_cfa)
+print("✅ Saved", fp_cfa.relative_to(ROOT_DIR))
+```
+
+Check the saved file: one row per block group, no empty geometries, and the expected coordinate system.
+
+```{python}
+#| label: save-check
+con.sql(f"""
+    SELECT count(*)                                  AS rows,
+           count(DISTINCT geoid)                     AS unique_geoids,
+           count(*) FILTER (WHERE geom IS NULL)      AS missing_geometry,
+           count(*) FILTER (WHERE NOT ST_IsValid(geom)) AS invalid_geometry,
+           any_value(ST_CRS(geom))                   AS crs
+    FROM '{fp_cfa.as_posix()}'
+""")
+```
+
+# 2. Layer filters
+
+`sources.yml` only says what to download; the cache holds each service layer whole. **What the analysis keeps is decided here.**
+These are the same rules the 2023 analysis used. Layers not listed are used as downloaded.
+
+```{python}
+#| label: layer-filters
+county_names = ", ".join(f"'{n}'" for n in COUNTIES.values())
+
+LAYER_FILTERS = {
+    "agfl": f"Landuse = 'Agricultural' AND County IN ({county_names})",   # agricultural land, study counties
+    "wetl": "WETLAND_TYPE <> 'Riverine'",                                  # the UGS layer already excludes Riverine; kept so the rule is explicit
+    "lown": "owner <> 'Private'",                                          # state, federal and tribal land
+    "fldp": "FLD_ZONE IN ('AE', 'AH', 'AO', 'VE')",                        # FEMA high-risk flood zones, as in 2023
+}
+# UDWR crucial habitat: keep only areas whose VALUE is 'crucial'
+for k in ["elks", "deer", "moos", "bear", "goat", "dgrs", "chkr", "bisn", "cstg", "caqu", "btpg"]:
+    LAYER_FILTERS[k] = "VALUE = 'crucial'"
+```
+
+How many features each rule keeps (only layers already in `data/remote/` are checked here):
+
+```{python}
+#| label: apply-filters
+rows = []
+for k, flt in LAYER_FILTERS.items():
+    path = ROOT_DIR / SRC["layers"][k]["cache"]
+    if not path.exists():
+        rows.append({"key": k, "filter": flt, "features": None, "kept": None, "note": "not downloaded yet"})
+        continue
+    total, kept = con.execute(f"SELECT count(*), count(*) FILTER (WHERE {flt}) FROM '{path.as_posix()}'").fetchall()[0]
+    rows.append({"key": k, "filter": flt, "features": total, "kept": kept, "note": ""})
+filter_summary = pd.DataFrame(rows)
+filter_summary
+```
+
+A rule that keeps nothing means a field was renamed or a value changed in the source, so it stops the notebook:
+
+```{python}
+#| label: check-filters
+bad = filter_summary[filter_summary.kept == 0]
+assert bad.empty, f"filters that keep no features: {bad.key.tolist()}"
+print("every filter keeps at least one feature")
+```

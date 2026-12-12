@@ -1,4 +1,35 @@
+# Secrets
+.env
+.envrc
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+
+# Quarto
+/.quarto/
+/_docs/
+*_files/
+**/*.quarto_ipynb
+
+# Node / web app
+node_modules/
+web/dist/
+
+# OS / editor
 **/.DS_Store
-data/UT_shapefile_wetlands/*
-data/Water-Related-Land-Use/*
-intermediate/*
+Thumbs.db
+
+# --- Data folders ---
+# raw/     offline inputs we cannot fetch from a service  -> TRACKED
+# remote/  full copies fetched from ArcGIS REST services  -> ignored (re-create with ensure_layers(); recorded in sources.yml)
+# temp/    intermediate files                              -> ignored (re-create by running the notebooks in order)
+data/remote/*
+data/temp/*
+!data/raw/
+!data/remote/.gitkeep
+!data/temp/.gitkeep

@@ -31,12 +31,15 @@
   }
 </script>
 
+<!-- the qualifier "or higher" is shown dimmer than the class name -->
+{#snippet text(t: string)}{@const k = t.indexOf(' or higher')}{#if k > 0}{t.slice(0, k)}<span class="dim">{t.slice(k)}</span>{:else}{t}{/if}{/snippet}
+
 <svelte:window onresize={() => (open = false)} />
 
 <div class="selx">
   <button bind:this={btn} {id} class="selx-btn" role="combobox" aria-haspopup="listbox" aria-expanded={open} aria-controls="{id}-list" aria-label={label}
           aria-activedescendant={open ? `${id}-o${active}` : undefined} onclick={() => (open ? close() : show())} onkeydown={key}>
-    <span>{options[value]}</span><Icon name="down" size={16} />
+    <span>{@render text(options[value])}</span><Icon name="down" size={16} />
   </button>
   {#if open}
     <div class="scrim" role="presentation" onclick={() => close(false)}></div>
@@ -45,7 +48,7 @@
       {#each options as o, i}
         <!-- svelte-ignore a11y_click_events_have_key_events -->
         <li id="{id}-o{i}" role="option" aria-selected={i === value} class:act={i === active} onmouseenter={() => (active = i)} onclick={() => choose(i)}>
-          <span>{o}</span>{#if i === value}<Icon name="check" size={15} />{/if}
+          <span>{@render text(o)}</span>{#if i === value}<Icon name="check" size={15} />{/if}
         </li>
       {/each}
     </ul>

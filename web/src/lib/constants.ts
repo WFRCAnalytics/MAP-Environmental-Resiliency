@@ -27,7 +27,7 @@ export const FT_PER_MILE = 5280;
 /** Every line piece counts as 0.125 mile (660 ft) in the miles and percents, as in the 2023 app, whatever its real length (the last piece of a line is shorter). */
 export const PIECE_FT = 660;
 
-export interface Basemap { ugrc?: 'lite' | 'dark'; id: string; name: string; note: string; style?: string; tiles?: string[]; maxzoom?: number; attribution?: string; swatch: string
+export interface Basemap { ugrc?: 'lite' | 'dark' | 'outdoors' | 'hybrid'; id: string; name: string; note: string; style?: string; tiles?: string[]; maxzoom?: number; attribution?: string; swatch: string
   water: string
   road: string }
 const OFM = 'https://tiles.openfreemap.org/styles/';
@@ -41,6 +41,8 @@ export const BASEMAPS: Basemap[] = [
   { id: 'liberty', name: 'Liberty', note: 'Detailed streets', style: OFM + 'liberty', swatch: '#ece8d8', water: '#a6cbe6', road: '#ffffff' },
   { id: 'ugrc-lite', name: 'UGRC Lite', note: 'Utah, light (UGRC)', ugrc: 'lite', swatch: '#f2efe9', water: '#aad3df', road: '#ffffff', attribution: 'Basemap © UGRC (Utah AGRC)' },
   { id: 'ugrc-dark', name: 'UGRC Dark', note: 'Utah, dark (UGRC)', ugrc: 'dark', swatch: '#1b2127', water: '#10161b', road: '#3b4650', attribution: 'Basemap © UGRC (Utah AGRC)' },
+  { id: 'ugrc-topo', name: 'UGRC Topo', note: 'Topographic: terrain, land ownership, trails (UGRC)', ugrc: 'outdoors', swatch: '#e8e4d4', water: '#a6cbe6', road: '#ffffff', attribution: 'Basemap © UGRC (Utah AGRC)' },
+  { id: 'ugrc-hybrid', name: 'UGRC Hybrid', note: 'Aerial imagery with UGRC roads and place names', ugrc: 'hybrid', swatch: '#4b6140', water: '#243a4a', road: '#b9b39a', attribution: 'Overlay © UGRC (Utah AGRC)' },
   { id: 'esri-sat', name: 'Satellite', note: 'Esri World Imagery', maxzoom: 19, swatch: '#4b6140', water: '#243a4a', road: '#b9b39a',
     attribution: 'Imagery © Esri, Maxar, Earthstar Geographics, and the GIS User Community',
     tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'] },

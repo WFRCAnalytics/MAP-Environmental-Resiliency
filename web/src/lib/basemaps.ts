@@ -4,7 +4,15 @@ import type { Basemap } from './constants';
 
 const AGOL = 'https://www.arcgis.com/sharing/rest/content/items/';
 const TILES = 'https://tiles.arcgis.com/tiles/99lidPhWCzftIe9K/arcgis/rest/services/';
-const UGRC: Record<'lite' | 'dark', Record<string, string>> = {
+const UGRC: Record<'lite' | 'dark' | 'outdoors' | 'hybrid', Record<string, string>> = {
+  // topographic: hillshade under UGRC's Outdoors base (land ownership, terrain, trails) and its labels
+  outdoors: {
+    VectorHillshade: TILES + 'VectorHillshade/VectorTileServer/resources/styles/root.json',
+    OutdoorsBase: TILES + 'OutdoorsBase/VectorTileServer/resources/styles/root.json',
+    Outdoors_Labels: TILES + 'Outdoors_Labels/VectorTileServer/resources/styles/root.json',
+  },
+  // hybrid: aerial imagery (added below) under UGRC's vector overlay of boundaries, roads and place names
+  hybrid: { Vector_Overlay: TILES + 'Vector_Overlay/VectorTileServer/resources/styles/root.json' },
   lite: {
     VectorHillshade: TILES + 'VectorHillshade/VectorTileServer/resources/styles/root.json',
     LiteBase: TILES + 'LiteBase/VectorTileServer/resources/styles/root.json',
@@ -17,15 +25,21 @@ const UGRC: Record<'lite' | 'dark', Record<string, string>> = {
   },
 };
 
+const IMAGERY = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
 const join = (base: string, rel: string) => new URL(rel, base).href.replace(/%7B/g, '{').replace(/%7D/g, '}');
 
-async function ugrcStyle(kind: 'lite' | 'dark', attribution: string): Promise<any> {
+async function ugrcStyle(kind: 'lite' | 'dark' | 'outdoors' | 'hybrid', attribution: string): Promise<any> {
   const sources: Record<string, any> = {}, layers: any[] = [], sprites: { id: string; url: string }[] = [];
   let glyphs = '';
+  const names = Object.keys(UGRC[kind]), owner = names[names.length - 1];     // the last service owns the default sprite and the glyphs
+  if (kind === 'hybrid') {
+    sources.imagery = { type: 'raster', tiles: [IMAGERY], tileSize: 256, maxzoom: 19, attribution: 'Imagery © Esri, Maxar, Earthstar Geographics, and the GIS User Community' };
+    layers.push({ id: 'imagery', type: 'raster', source: 'imagery' });
+  }
   for (const [name, url] of Object.entries(UGRC[kind])) {
     const st = await (await fetch(url + (url.includes('?') ? '&' : '?') + 'f=json')).json();
     const base = url.split(/[?#]/)[0];
-    const isDefault = name === 'LiteLabels';          // labels own the default sprite and the glyphs
+    const isDefault = name === owner;
     if (isDefault) glyphs = join(base, st.glyphs);
     if (st.sprite) sprites.push({ id: isDefault ? 'default' : name, url: join(base, st.sprite) });
     const srcName = (k: string) => `${name}_${k}`;

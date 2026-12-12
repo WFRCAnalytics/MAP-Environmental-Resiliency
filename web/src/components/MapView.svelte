@@ -245,7 +245,7 @@
     dropBasemap(live); live = next;
     map.setPaintProperty('county-fill', 'fill-opacity', style || b.tiles ? 0 : 1);
     // the veils fade the basemap toward its own land color, so they suit light, dark and satellite alike
-    const veil = b.id === 'none' ? css('--map-bg') : b.id === 'esri-sat' ? '#26332b' : b.swatch;
+    const veil = b.id === 'none' ? css('--map-bg') : b.id === 'esri-sat' || b.id === 'ugrc-hybrid' ? '#26332b' : b.swatch;
     for (let i = 0; i < d.fade.features.length; i++) map.setPaintProperty('fade-' + i, 'fill-color', veil);
   }
   $effect(() => { if (ready) applyBasemap(app.basemap); });

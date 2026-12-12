@@ -7,6 +7,7 @@
   import { DATA_URL } from '../lib/data';
   import { CAT_COL, BIN_NAMES, MODE_SHORT, BASEMAPS } from '../lib/constants';
   import { showTip, hideTip, toast } from '../lib/ui.svelte';
+  import { donutSvg } from '../lib/tipchart';
   import { exportMapSvg, exportMapPng } from '../lib/exporters';
   import ClassDock from './ClassDock.svelte';
   import BasemapPicker from './BasemapPicker.svelte';
@@ -122,10 +123,16 @@
       if (i === undefined) return hideTip();
       const sc = app.scores!, pr = d.projects[d.seg.plan[i]], r = el.getBoundingClientRect();
       const esc = (s: string) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]!));
+      const p = d.seg.plan[i], feet = Array.from({ length: 6 }, (_, b) => app.projBin[p * 6 + b]), tot = feet.reduce((x, y) => x + y, 0);
+      const miles = (x: number) => (x / 5280).toLocaleString('en-US', { maximumFractionDigits: x / 5280 < 10 ? 2 : 1 });
+      const rows = BIN_NAMES.map((n, b) => feet[b] > 0
+        ? `<div class="tr${b === sc.bin[i] ? ' on' : ''}"><i class="tk2" style="background:${app.palette[b]};box-shadow:0 0 0 1px var(--border)"></i><span class="tl">${n}</span><span class="tv">${feet[b] / tot < 0.005 ? '<1' : Math.round((feet[b] / tot) * 100)}%</span></div>` : '').join('');
+      const chart = tot > 0 ? `<div class="dn"><div class="dnc">${donutSvg(feet, sc.bin[i], app.palette)}<span class="dnm"><b>${miles(tot)}</b>mi</span></div><div class="dnl">${rows}</div></div>` : '';
       showTip(
         `<div class="tt">${esc(pr.name)}</div>` +
-        `<div class="tr"><i class="tk2" style="background:${app.palette[sc.bin[i]]};box-shadow:0 0 0 1px var(--border)"></i><span class="tl">${BIN_NAMES[sc.bin[i]]}</span><span class="tv">${Math.round(sc.share[i] * 100)}%</span></div>` +
-        `<div class="tr"><span class="tl">${esc(MODE_SHORT[pr.mode] ?? pr.mode)}${pr.county ? ', ' + esc(pr.county) : ''}</span><span class="tv" style="font-weight:400;color:var(--muted)">${d.seg.kind[i] ? 'point' : Math.round(d.seg.len[i]).toLocaleString() + ' ft'}</span></div>`,
+        `<div class="sub">${esc(MODE_SHORT[pr.mode] ?? pr.mode)}${pr.county ? ', ' + esc(pr.county) : ''}</div>` +
+        `<div class="here"><i class="tk2" style="background:${app.palette[sc.bin[i]]};box-shadow:0 0 0 1px var(--border)"></i><span>This ${d.seg.kind[i] ? 'point' : 'piece'}: <b>${BIN_NAMES[sc.bin[i]]}</b>, ${Math.round(sc.share[i] * 100)}%${d.seg.kind[i] ? '' : ', ' + Math.round(d.seg.len[i]).toLocaleString() + ' ft'}</span></div>` +
+        chart,
         r.left + e.point.x, r.top + e.point.y);
     });
     map.on('mouseout', hideTip);

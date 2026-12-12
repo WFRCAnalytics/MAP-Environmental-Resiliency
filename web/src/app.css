@@ -363,3 +363,18 @@ input.wval{box-sizing:border-box;width:34px;height:30px;padding:0;border:1px sol
 input.wval::-webkit-outer-spin-button,input.wval::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
 input.wval:hover{border-color:var(--border)}
 input.wval:focus-visible{outline:2px solid var(--focus);outline-offset:1px;background:var(--surface)}
+
+/* map tooltip: project name, this piece, and a donut of the project's classes with this piece's class thicker */
+.dtip .tt{white-space:normal;max-width:230px;margin-bottom:1px}
+.dtip .sub{color:var(--muted);font-size:11.5px;margin-bottom:6px}
+.dtip .here{display:flex;gap:7px;align-items:center;padding:5px 8px;margin:0 -2px 8px;border-radius:7px;background:var(--surface-2);font-size:12px;color:var(--text)}
+.dtip .here b{font-weight:800}
+.dtip .dn{display:flex;gap:12px;align-items:center}
+.dtip .dnc{position:relative;flex:none;width:84px;height:84px}
+.dtip .dnm{position:absolute;inset:0;display:grid;place-content:center;text-align:center;font:600 10.5px/1 var(--f);color:var(--muted)}
+.dtip .dnm b{font:800 15px/1.1 var(--f);color:var(--text)}
+.dtip .dnl{min-width:112px}
+.dtip .dnl .tr{margin-top:1px;color:var(--muted)}
+.dtip .dnl .tr.on{color:var(--text);font-weight:700}
+.dtip .dnl .tv{padding-left:10px;font-weight:600}
+.dtip .dnl .tr.on .tv{font-weight:800}

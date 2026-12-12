@@ -1,6 +1,6 @@
 import { computeScores } from './scoring';
 import { RAMP, FT_PER_MILE, TOPN } from './constants';
-import type { CatSetting, Data } from './types';
+import type { CatSetting, Data, Probe } from './types';
 
 /** All state of the app. Settings are reactive; scores, totals and the ranking are derived from them. */
 export class App {
@@ -35,6 +35,8 @@ export class App {
   segTableOpen = $state(false);
   selected = $state<number | null>(null);           // project index
   piece = $state<number | null>(null);              // selected piece (segment index)
+  /** the layer features under the last map click (card on the map, or a line in the project panel) */
+  probe = $state.raw<Probe | null>(null);
   fit = $state<{ bbox: [number, number, number, number]; n: number } | null>(null);
 
   // dialogs
@@ -149,8 +151,8 @@ export class App {
     this.selected = p; this.piece = null;
     if (zoom) this.zoomTo(p);
   }
-  selectPiece(i: number) { this.piece = i; this.selected = this.data!.seg.plan[i]; }
-  clearSelection() { this.selected = null; this.piece = null; }
+  selectPiece(i: number) { this.probe = null; this.piece = i; this.selected = this.data!.seg.plan[i]; }
+  clearSelection() { this.selected = null; this.piece = null; this.probe = null; }
   zoomTo(p: number) { this.fit = { bbox: this.data!.projects[p].bbox, n: (this.fit?.n ?? 0) + 1 }; }
 
   // ---- ranking stability: re-score with varied weights and distances and see where each project lands ----

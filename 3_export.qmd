@@ -412,13 +412,14 @@ for key in sorted(prepared["layer"]):
         COPY (
             WITH inside AS (
                 -- 1. layer features that touch the area
-                SELECT l.geom AS geom, t.geom AS area
+                SELECT l.* EXCLUDE (geom), l.geom AS geom, t.geom AS clip_area
                 FROM '{(DIR_TEMP / "layers" / f"{key}.parquet").as_posix()}' l, tile_area t
                 WHERE ST_Intersects(l.geom, t.geom)
             )
             -- 2. keep whole features that are inside; cut the others at the edge, keeping the same kind of geometry
-            SELECT CASE WHEN ST_Within(geom, area) THEN geom
-                        ELSE ST_CollectionExtract(ST_Intersection(geom, area),
+            SELECT * EXCLUDE (geom, clip_area),
+                   CASE WHEN ST_Within(geom, clip_area) THEN geom
+                        ELSE ST_CollectionExtract(ST_Intersection(geom, clip_area),
                              CASE WHEN ST_GeometryType(geom) IN ('POLYGON', 'MULTIPOLYGON') THEN 3
                                   WHEN ST_GeometryType(geom) IN ('LINESTRING', 'MULTILINESTRING') THEN 2 ELSE 1 END)
                    END AS geom

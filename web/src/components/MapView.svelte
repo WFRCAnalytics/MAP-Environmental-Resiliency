@@ -11,6 +11,8 @@
   import { exportMapSvg, exportMapPng } from '../lib/exporters';
   import ClassDock from './ClassDock.svelte';
   import BasemapPicker from './BasemapPicker.svelte';
+  import FeatureCard from './FeatureCard.svelte';
+  import type { Probe, ProbeItem } from '../lib/types';
 
   const d = app.data!;
   let el: HTMLDivElement;
@@ -22,6 +24,15 @@
     (e, p) => [Math.min(e[0], p.bbox[0]), Math.min(e[1], p.bbox[1]), Math.max(e[2], p.bbox[2]), Math.max(e[3], p.bbox[3])],
     [180, 90, -180, -90]) as [number, number, number, number];
   const added = new Set<string>();
+  /** first fields that read well alone as the one-line summary; any other first field is shown with its label */
+  const LEAD = new Set(['Name', 'Site', 'Facility', 'Area', 'Fault', 'Land use', 'Season', 'Flood zone', 'Owner']);
+  /** where the clicked point is on screen now, so the card follows the map; and the map's size for keeping the card inside */
+  let pos = $state({ x: 0, y: 0, w: 0, h: 0 });
+  function place() {
+    if (!map || !app.probe) return;
+    const p = map.project(app.probe.lngLat);
+    pos = { x: p.x, y: p.y, w: el.clientWidth, h: el.clientHeight };
+  }
   const css = (n: string) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 
   /** A button in the zoom group that returns to all projects, drawn like the zoom buttons. */
@@ -121,7 +132,35 @@
         .map((f) => d.segIndex.get(f.properties.seg_id as string))
         .find((i) => i !== undefined && app.isVisible(i));
 
-    map.on('click', (e) => { const i = pieceAt(e.point, 5); if (i !== undefined) app.selectPiece(i); });
+    /** the switched-on layer features under a click: a few per layer, at most 6 rows in all */
+    const layersAt = (pt: maplibregl.Point): Probe => {
+      const on = d.layers.filter((l) => app.shown[l.layer] && added.has(l.layer));
+      const ids = on.flatMap((l) => ['L_' + l.layer + '_fill', 'L_' + l.layer + '_line', 'L_' + l.layer + '_pt']);
+      const found = ids.length ? map.queryRenderedFeatures([[pt.x - 6, pt.y - 6], [pt.x + 6, pt.y + 6]], { layers: ids }) : [];
+      const all: ProbeItem[] = [], seen = new Set<string>(), perLayer: Record<string, number> = {};
+      for (const l of on) {                                   // category order, as in the left panel
+        for (const f of found) {
+          if (f.source !== 'L_' + l.layer) continue;
+          const fields = Object.entries(f.properties ?? {}).filter(([, v]) => v !== null && v !== '').map(([k, v]) => [k, String(v)] as [string, string]);
+          const sig = l.layer + JSON.stringify(fields);
+          if (seen.has(sig) || (perLayer[l.layer] ?? 0) >= 3) continue;
+          seen.add(sig); perLayer[l.layer] = (perLayer[l.layer] ?? 0) + 1;
+          all.push({ key: l.layer, name: l.name, cat: l.category, summary: !fields[0] ? '' : LEAD.has(fields[0][0]) ? fields[0][1] : fields[0][0] + ': ' + fields[0][1], fields });
+        }
+      }
+      return { lngLat: [0, 0], hit: false, items: all.slice(0, 6), more: Math.max(0, all.length - 6), anyOn: on.length > 0 };
+    };
+
+    map.on('click', (e) => {
+      const i = pieceAt(e.point, 5);
+      const probe = layersAt(e.point);
+      probe.lngLat = [e.lngLat.lng, e.lngLat.lat];
+      probe.hit = i !== undefined;
+      if (i !== undefined) app.selectPiece(i);                // selecting clears the probe, so set it afterwards
+      app.probe = probe.items.length || (!probe.hit && probe.anyOn) ? probe : null;
+      place();
+    });
+    map.on('move', place);
     let last = 0;
     map.on('mousemove', (e) => {
       const now = performance.now(); if (now - last < 40 || !ready) return; last = now;
@@ -286,5 +325,6 @@
   <div bind:this={el} id="map" role="application" aria-label="Map of scored projects"></div>
   {#if loading}<div id="status">Loading map</div>{/if}
   <BasemapPicker />
+  {#if app.probe && !app.probe.hit}<FeatureCard {...pos} />{/if}
   <ClassDock />
 </main>

@@ -2,6 +2,7 @@
   import { app } from '../lib/app.svelte';
   import { BIN_NAMES, MODE_SHORT } from '../lib/constants';
   import Icon from './Icon.svelte';
+  import ProbeList from './ProbeList.svelte';
   import { fromTo, money } from '../lib/format';
 
   const d = app.data!;
@@ -79,6 +80,9 @@
           {#if r.near.length}<p class="near">{#each r.near as n, k}{#if !n.ok}<s>{n.name} {n.ft === 0 ? 'touches' : n.ft.toLocaleString() + ' ft'}</s>{:else}{n.name} {n.ft === 0 ? 'touches' : n.ft.toLocaleString() + ' ft'}{/if}{k < r.near.length - 1 ? ', ' : ''}{/each}</p>{/if}
         </div>
       {/each}
+      {#if app.probe?.hit && app.probe.items.length}
+        <details class="lh"><summary>Layers at the clicked point ({app.probe.items.length})</summary><ProbeList probe={app.probe} /></details>
+      {/if}
     </div>
   {:else if why}
     <div class="dsec">

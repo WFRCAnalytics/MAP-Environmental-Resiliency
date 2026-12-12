@@ -622,3 +622,27 @@ th.cat .cico{margin-right:5px;vertical-align:-3px}
 .selx .dim{color:var(--muted);font-weight:500}
 
 .dr-body svg.stale{opacity:.45;transition:opacity .15s}
+
+/* layer features under a click: card on the map, list in the project panel */
+.fcard{position:absolute;z-index:6;width:300px;max-height:min(340px,calc(100% - 190px));overflow:auto;background:var(--surface);border:1px solid var(--border);border-radius:14px;box-shadow:var(--shadow);padding:6px 6px 8px;animation:rise .16s ease-out}
+.fcard .fh{display:flex;align-items:center;justify-content:space-between;padding:4px 6px 4px 10px;font-size:13.5px}
+.pl{list-style:none;margin:0;padding:0}
+.plr{display:grid;grid-template-columns:10px minmax(0,auto) minmax(0,1fr) auto;align-items:center;gap:8px;width:100%;padding:7px 8px;border:0;border-radius:9px;background:transparent;color:var(--text);font:inherit;font-size:13.5px;text-align:left}
+button.plr{cursor:pointer}
+button.plr:hover{background:var(--surface-2)}
+button.plr:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
+.plr i{width:10px;height:10px;border-radius:50%;box-shadow:0 0 0 1px var(--border)}
+.plr .pn{font-weight:700;white-space:nowrap}
+.plr .ps{color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right}
+.plr.static{grid-template-columns:10px auto minmax(0,1fr)}
+.plr .pc{display:grid;place-items:center;color:var(--muted);transition:transform .15s}
+.plr .pc.turn{transform:rotate(180deg)}
+.pd{margin:0 8px 6px 26px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:3px 12px;font-size:13px}
+.pd dt{color:var(--muted)}
+.pd dd{margin:0;overflow-wrap:anywhere}
+.pmore{margin:4px 10px 4px;font-size:12.5px;color:var(--muted)}
+.lh{margin-top:10px;border-top:1px solid var(--border);padding-top:6px}
+.lh summary{cursor:pointer;font-size:13.5px;font-weight:700;padding:4px 0}
+@media (prefers-reduced-motion:reduce){.fcard{animation:none}.plr .pc{transition:none}}
+.fcard .fh .icon-btn{width:28px;height:28px;padding:0;background:transparent;border:0;color:var(--muted)}
+.fcard .fh .icon-btn:hover{background:var(--surface-2);color:var(--text)}

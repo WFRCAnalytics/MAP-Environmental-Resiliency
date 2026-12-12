@@ -447,10 +447,49 @@ assert bad.empty, f"filters that keep no features: {bad.key.tolist()}"
 print("every filter keeps at least one feature")
 ```
 
+## Fields shown when a feature is clicked
+
+The web map shows a short card when someone clicks a layer. Each prepared layer therefore keeps a few readable fields next to its geometry
+(the distance analysis still reads only the geometry). **The first field is the one-line summary** on the card; the others appear when
+the row is opened. Keep the list short: every field is stored in every tile. Layers not listed (steep slopes has no useful attribute) keep geometry only.
+
+```{python}
+#| label: layer-fields
+# {key: {label shown on the card: SQL expression on the layer's own columns}}; the first entry is the summary line
+LAYER_FIELDS = {
+    "agfl": {"Land use": "Landuse", "Crop": "CropGroup", "Irrigation": "IRR_Method", "Acres": "round(Acres, 1)", "Survey year": "SURV_YEAR"},
+    "uhds": {"Name": "NAME", "City": "CITY", "County": "COUNTY"},
+    "cfas": {"Area": "regexp_replace(name, ', Utah$', '')", "Poverty percent": "CAST(round(100 * pct_poverty) AS INTEGER)", "Minority percent": "CAST(round(100 * pct_minority) AS INTEGER)",
+             "People per sq mi": "CAST(round(people_per_sq_mile) AS INTEGER)", "Population": "CAST(population AS INTEGER)"},
+    "fldp": {"Flood zone": "FLD_ZONE", "Subtype": "ZONE_SUBTY", "Base flood elevation ft": "NULLIF(STATIC_BFE, -9999)"},
+    "qufl": {"Fault": "FaultName", "Section": "SectionName", "Class": "FaultClass", "Age": "FaultAge", "Slip rate": "SlipRate"},
+    "ripa": {"Type": "WETLAND_TYPE", "NWI code": "ATTRIBUTE", "Acres": "round(ACRES, 1)"},
+    "wetl": {"Type": "WETLAND_TYPE", "NWI code": "ATTRIBUTE", "Acres": "round(ACRES, 1)"},
+    "lcpk": {"Name": "NAME", "Type": "TYPE", "Status": "STATUS", "City": "CITY", "Acres": "round(ACRES, 1)"},
+    "lown": {"Owner": "owner", "Agency": "agency", "Administered by": "admin", "Designation": "desig", "County": "county"},
+    "papr": {"Name": "property_n", "Type": "property_t", "Region": "region", "Access": "access_typ", "Counties": "counties"},
+    "hzwo": {"Facility": "FACILITY_NAME", "Address": "STREET_ADDRESS", "City": "CITY_NAME"},
+    "swln": {"Facility": "FACILITY_NAME", "Address": "STREET_ADDRESS", "City": "CITY_NAME"},
+    "txri": {"Facility": "FAC_NAME", "Address": "FAC_ADDRES", "City": "FAC_CITY"},
+    "icbz": {"Site": "LOCNAME", "Address": "LOCSTR", "City": "LOCCITY", "Type": "FACILITYPE", "Program": "PROGRAM"},
+}
+# UDWR habitat: the layer name already says the species
+for k in ["elks", "deer", "moos", "bear", "goat", "dgrs", "chkr", "bisn", "cstg", "caqu", "btpg", "cabs"]:
+    LAYER_FIELDS[k] = {"Season": "SEASON", "Value": "VALUE", "Comments": "COMMENTS"}
+# DEQ site lists (brownfields, cleanup, defense and Superfund sites share one schema)
+for k in ["bfwt", "bfnt", "fuds", "mmrp", "nprl", "sfst", "vcup"]:
+    LAYER_FIELDS[k] = {"Site": "SITENAME", "Address": "SITEADDRES", "City": "SITECITY", "Description": "left(SITEDESC, 200)"}
+
+# the SQL that selects them: every value is stored as text, which is all the card needs
+FIELD_SQL = {}
+for k, f in LAYER_FIELDS.items():
+    FIELD_SQL[k] = ", ".join(f'CAST({expr} AS VARCHAR) AS "{label}"' for label, expr in f.items())
+```
+
 # 3. Prepare the layers
 
 Every layer the distance analysis uses is written once to `data/temp/layers/<key>.parquet`, so the next notebook reads one place.
-Each file holds **only the geometry** (distance does not need attributes), after three things have been done to the layer:
+Each file holds the geometry plus the few card fields from the section above (the distance analysis reads only the geometry), after three things have been done to the layer:
 
 1. the filter from the section above (if the layer has one);
 2. invalid polygons repaired with `ST_MakeValid`, keeping only the polygon part of the result (repairing can leave stray lines or points);
@@ -494,22 +533,24 @@ for layer in catalog:
     fp_out = DIR_LAYERS / f"{layer['key']}.parquet"
     fp_tmp = DIR_LAYERS / f"{layer['key']}.parquet.tmp"
     keep = LAYER_FILTERS.get(layer["key"], "true")        # layers without a rule keep every feature
+    cols = FIELD_SQL.get(layer["key"], "")                # the card fields, if the layer has any
+    cols = ", " + cols if cols else ""
 
     con.sql(f"""
         COPY (
             WITH kept AS (
                 -- 1. apply the filter
-                SELECT geom FROM '{layer['file'].as_posix()}' WHERE {keep}
+                SELECT geom{cols} FROM '{layer['file'].as_posix()}' WHERE {keep}
             ),
             repaired AS (
                 -- 2. repair invalid polygons, keep only the polygon part of the result
-                SELECT CASE WHEN ST_GeometryType(geom) IN ('POLYGON', 'MULTIPOLYGON') AND NOT ST_IsValid(geom)
-                            THEN ST_CollectionExtract(ST_MakeValid(geom), 3)
-                            ELSE geom END AS geom
+                SELECT * REPLACE (CASE WHEN ST_GeometryType(geom) IN ('POLYGON', 'MULTIPOLYGON') AND NOT ST_IsValid(geom)
+                                       THEN ST_CollectionExtract(ST_MakeValid(geom), 3)
+                                       ELSE geom END AS geom)
                 FROM kept
             )
             -- 3. drop empty geometries
-            SELECT geom FROM repaired WHERE NOT ST_IsEmpty(geom)
+            SELECT * FROM repaired WHERE NOT ST_IsEmpty(geom)
         ) TO '{fp_tmp.as_posix()}' (FORMAT parquet, COMPRESSION zstd)
     """)
     fp_tmp.replace(fp_out)
@@ -533,19 +574,19 @@ con.sql(f"""
     COPY (
         WITH kept AS (
             -- 1. apply the filter
-            SELECT geom FROM '{wetl_file.as_posix()}' WHERE {LAYER_FILTERS['wetl']}
+            SELECT geom, {FIELD_SQL['wetl']} FROM '{wetl_file.as_posix()}' WHERE {LAYER_FILTERS['wetl']}
         ),
         repaired AS (
             -- 2. repair invalid polygons first, so the simplification starts from valid shapes
-            SELECT CASE WHEN NOT ST_IsValid(geom) THEN ST_CollectionExtract(ST_MakeValid(geom), 3) ELSE geom END AS geom
+            SELECT * REPLACE (CASE WHEN NOT ST_IsValid(geom) THEN ST_CollectionExtract(ST_MakeValid(geom), 3) ELSE geom END AS geom)
             FROM kept
         ),
         simplified AS (
             -- 3. simplify each polygon, keeping it valid
-            SELECT ST_SimplifyPreserveTopology(geom, {simplify_m}) AS geom FROM repaired
+            SELECT * REPLACE (ST_SimplifyPreserveTopology(geom, {simplify_m}) AS geom) FROM repaired
         )
         -- 4. drop anything that vanished
-        SELECT geom FROM simplified WHERE NOT ST_IsEmpty(geom)
+        SELECT * FROM simplified WHERE NOT ST_IsEmpty(geom)
     ) TO '{fp_wetl_tmp.as_posix()}' (FORMAT parquet, COMPRESSION zstd)
 """)
 fp_wetl_tmp.replace(fp_wetl)
@@ -577,7 +618,7 @@ con.sql(f"""
            count(*) FILTER (WHERE NOT ST_IsValid(geom))          AS invalid,
            count(*) FILTER (WHERE ST_IsEmpty(geom))              AS empty,
            any_value(ST_CRS(geom))                               AS crs
-    FROM read_parquet('{DIR_LAYERS.as_posix()}/*.parquet', filename = true)
+    FROM read_parquet('{DIR_LAYERS.as_posix()}/*.parquet', filename = true, union_by_name = true)
     GROUP BY ALL ORDER BY layer
 """)
 ```
@@ -586,7 +627,7 @@ con.sql(f"""
 #| label: check-layers-assert
 n_files, n_bad = con.sql(f"""
     SELECT count(DISTINCT filename), count(*) FILTER (WHERE NOT ST_IsValid(geom) OR ST_IsEmpty(geom) OR ST_CRS(geom) <> 'EPSG:26912')
-    FROM read_parquet('{DIR_LAYERS.as_posix()}/*.parquet', filename = true)
+    FROM read_parquet('{DIR_LAYERS.as_posix()}/*.parquet', filename = true, union_by_name = true)
 """).fetchall()[0]
 assert n_files == len(catalog), f"expected {len(catalog)} layer files, found {n_files}"
 assert n_bad == 0, f"{n_bad} invalid, empty or mislabeled geometries in the prepared layers"

@@ -1,4 +1,8 @@
 export interface Category { category: string; name: string; default_weight: number; default_max_out: number; n_layers: number }
+/** One layer feature found under a click: the layer, a one-line summary and the stored fields. */
+export interface ProbeItem { key: string; name: string; cat: string; summary: string; fields: [string, string][] }
+/** What a map click found: switched-on layer features under the point, and whether a project piece was hit too. */
+export interface Probe { lngLat: [number, number]; hit: boolean; items: ProbeItem[]; more: number; anyOn: boolean }
 export interface Layer { layer: string; category: string; name: string }
 export interface Config { cap_ft: number; default_buffer_ft: number; buffer_step_ft?: number; bin_lows: number[]; bin_names: string[]; built: string }
 export interface Project {

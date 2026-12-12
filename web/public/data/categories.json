@@ -1,0 +1,12 @@
+[
+	{"category":"AF","name":"Agricultural and Farmland","default_weight":10,"default_max_out":1,"n_layers":1},
+	{"category":"CH","name":"Cultural and Historic Resources","default_weight":10,"default_max_out":1,"n_layers":1},
+	{"category":"EJ","name":"Environmental Justice Consideration","default_weight":10,"default_max_out":1,"n_layers":1},
+	{"category":"FP","name":"Floodplains","default_weight":10,"default_max_out":1,"n_layers":1},
+	{"category":"GH","name":"Geological Hazards","default_weight":10,"default_max_out":1,"n_layers":1},
+	{"category":"HM","name":"Hazardous Materials & Contamination","default_weight":10,"default_max_out":4,"n_layers":11},
+	{"category":"HW","name":"Habitat and Wildlife","default_weight":10,"default_max_out":4,"n_layers":12},
+	{"category":"HY","name":"Hydrological","default_weight":10,"default_max_out":2,"n_layers":2},
+	{"category":"OS","name":"Open Space, Parks, and Recreation","default_weight":10,"default_max_out":3,"n_layers":3},
+	{"category":"SS","name":"Steep Slopes","default_weight":10,"default_max_out":1,"n_layers":1}
+]

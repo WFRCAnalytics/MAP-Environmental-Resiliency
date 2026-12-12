@@ -1,0 +1,471 @@
+---
+title: "3 - Export"
+subtitle: "Compact files for the web map"
+author:
+  - name: Pukar Bhandari
+    email: pukar.bhandari@wfrc.utah.gov
+    affiliation:
+      - name: Wasatch Front Regional Council
+        url: "https://wfrc.utah.gov/"
+date: "2026-12-11"
+---
+
+The web map scores projects in the browser, so it needs only a handful of small files. This notebook writes them to
+`web/public/data/` (tracked in git, because the private ArcGIS inputs mean the pipeline cannot be rebuilt in CI).
+
+| File | Content |
+|---|---|
+| `categories.json` | the 10 categories: name, default weight, default "max out" |
+| `layers.json` | the 34 layers: name, category |
+| `config.json` | distance cap, default buffer, score bins |
+| `projects.parquet` | one row per project: attributes, length, bounding box |
+| `segments.parquet` | one row per scoring feature: project, length, and **one distance column per layer** (feet; empty = farther than the cap) |
+| `segments.pmtiles` | the scoring features' geometry as vector tiles (PMTiles), for the map |
+| `layers/<key>.pmtiles` | one tile file per environmental layer, clipped to the map area, so each layer can be switched on and styled (opacity, color) on its own |
+
+# Environment Setup
+
+## Libraries
+
+```{python}
+#| label: setup-libraries
+import json
+import sys
+
+import duckdb
+import pandas as pd
+
+sys.path.insert(0, "_src")
+from layer_cache import ROOT as ROOT_DIR, load_sources
+```
+
+## Project Configuration
+
+```{python}
+#| label: setup-config
+SRC = load_sources()                                       # sources.yml: category names
+DIR_TEMP = ROOT_DIR / "data" / "temp"                      # input: results of notebooks 1 and 2
+DIR_OUT = ROOT_DIR / "web" / "public" / "data"             # output: what the web map loads
+DIR_OUT.mkdir(parents=True, exist_ok=True)
+
+CAP_FT = 1000                                              # same cap as 2_distance.qmd
+DEFAULT_BUFFER_FT = 100                                    # 2023 default: a layer counts when the project is closer than this
+DEFAULT_WEIGHT = 10                                        # 2023 default category weight (0 to 10)
+DEFAULT_MAX_OUT = 4                                        # 2023 default: at most this many layers count per category
+TILE_COUNTIES = ["49003", "49011", "49029", "49035", "49045", "49057"]  # FIPS: map area: Box Elder, Davis, Morgan, Salt Lake, Tooele, Weber (no 2027 project is outside them)
+BIN_LOWS = [0.95, 0.85, 0.60, 0.30, 0.01, 0.00]            # 2023 bins: lower limit, as a share of the highest segment score
+```
+
+## Initialize Database
+
+```{python}
+#| label: setup-db
+con = duckdb.connect()
+con.sql("INSTALL spatial; LOAD spatial;")
+con.sql("SET geometry_always_xy = true")
+pd.set_option("display.width", 200)
+```
+
+# 1. Categories and layers
+
+Layer names are the ones shown in the 2023 app (its `lyrs.json`). The Community Focus Areas layer was called "Equity Focus Areas" then.
+
+```{python}
+#| label: layer-names
+con.sql("""
+    -- one row per layer; unique key: layer
+    CREATE OR REPLACE TABLE layers AS
+    SELECT * FROM (VALUES
+        ('agfl', 'AF', 'Agricultural and Farmland'),
+        ('uhds', 'CH', 'Utah Historic Districts'),
+        ('cfas', 'EJ', 'Community Focus Areas'),
+        ('fldp', 'FP', 'Floodplains'),
+        ('qufl', 'GH', 'Quaternary Faults'),
+        ('elks', 'HW', 'Elk'),
+        ('deer', 'HW', 'Mule Deer'),
+        ('moos', 'HW', 'Moose'),
+        ('bear', 'HW', 'Black Bear'),
+        ('goat', 'HW', 'Mountain Goat'),
+        ('dgrs', 'HW', 'Dusky Grouse'),
+        ('chkr', 'HW', 'Chukar'),
+        ('bisn', 'HW', 'Bison'),
+        ('cstg', 'HW', 'Columbian Sharp-Tailed Grouse'),
+        ('caqu', 'HW', 'California Quail'),
+        ('cabs', 'HW', 'California Bighorn Sheep'),
+        ('btpg', 'HW', 'Band-Tailed Pigeon'),
+        ('bfwt', 'HM', 'Brownfields Targeted for Cleanup'),
+        ('bfnt', 'HM', 'Brownfields Not Targeted for Cleanup'),
+        ('hzwo', 'HM', 'Hazardous Waste & Used Oil Facilities'),
+        ('swln', 'HM', 'Solid Waste Landfills'),
+        ('fuds', 'HM', 'Formerly Used Defense Sites'),
+        ('mmrp', 'HM', 'Military Munitions Response Program'),
+        ('nprl', 'HM', 'National Priorities List'),
+        ('sfst', 'HM', 'Superfunded Sites'),
+        ('icbz', 'HM', 'Institutional Control Buffer Zones'),
+        ('txri', 'HM', 'Toxic Release Inventory'),
+        ('vcup', 'HM', 'Voluntary Cleanup Program'),
+        ('ripa', 'HY', 'Riparians'),
+        ('wetl', 'HY', 'Wetlands'),
+        ('lown', 'OS', 'State and Federal Lands'),
+        ('lcpk', 'OS', 'Local Parks'),
+        ('papr', 'OS', 'Public Access Properties (WMA)'),
+        ('stsl', 'SS', 'Steep Slopes')
+    ) AS t(layer, category, name)
+""")
+con.sql("SELECT category, count(*) AS layers FROM layers GROUP BY category ORDER BY category")
+```
+
+The list must be exactly the 34 prepared layers:
+
+```{python}
+#| label: layer-check
+prepared = pd.DataFrame({"layer": sorted(p.stem for p in (DIR_TEMP / "layers").glob("*.parquet"))})
+con.sql("""
+    SELECT 'in the list, not prepared' AS problem, layer FROM layers WHERE layer NOT IN (SELECT layer FROM prepared)
+    UNION ALL
+    SELECT 'prepared, not in the list', layer FROM prepared WHERE layer NOT IN (SELECT layer FROM layers)
+""")
+```
+
+```{python}
+#| label: layer-assert
+n_layers = con.sql("SELECT count(*) FROM layers").fetchall()[0][0]
+n_bad = con.sql("""
+    SELECT (SELECT count(*) FROM layers WHERE layer NOT IN (SELECT layer FROM prepared))
+         + (SELECT count(*) FROM prepared WHERE layer NOT IN (SELECT layer FROM layers))
+""").fetchall()[0][0]
+assert n_bad == 0, "the layer list and data/temp/layers/ differ"
+print(f"✅ {n_layers} layers")
+```
+
+The categories, with the 2023 defaults: every category has weight 10, and "max out" (the most layers that can count in the category) is 4, or fewer if the category has fewer layers.
+
+```{python}
+#| label: categories
+categories = pd.DataFrame({"category": list(SRC["categories"]), "name": list(SRC["categories"].values())})
+con.sql(f"""
+    -- one row per category; unique key: category
+    CREATE OR REPLACE TABLE cats AS
+    SELECT c.category, c.name,
+           {DEFAULT_WEIGHT} AS default_weight,
+           least({DEFAULT_MAX_OUT}, count(l.layer)) AS default_max_out,
+           count(l.layer) AS n_layers
+    FROM categories c LEFT JOIN layers l USING (category)
+    GROUP BY c.category, c.name
+    ORDER BY c.category
+""")
+con.sql("SELECT * FROM cats")
+```
+
+# 2. Projects
+
+One row per project, with its length and a bounding box (longitude and latitude) so the map can zoom to it.
+
+```{python}
+#| label: projects
+con.sql(f"""
+    -- one row per project; unique key: plan_id
+    CREATE OR REPLACE TABLE projects AS
+    WITH extent AS (
+        -- 1. bounding box and length of every project's scoring features, in WGS84
+        SELECT plan_id,
+               round(sum(length_ft) / 5280, 3)                                          AS length_miles,
+               count(*)                                                                 AS n_features,
+               min(ST_XMin(ST_Transform(geom, 'EPSG:26912', 'EPSG:4326')))              AS west,
+               min(ST_YMin(ST_Transform(geom, 'EPSG:26912', 'EPSG:4326')))              AS south,
+               max(ST_XMax(ST_Transform(geom, 'EPSG:26912', 'EPSG:4326')))              AS east,
+               max(ST_YMax(ST_Transform(geom, 'EPSG:26912', 'EPSG:4326')))              AS north
+        FROM '{(DIR_TEMP / "rtp_segments.parquet").as_posix()}'
+        GROUP BY plan_id
+    )
+    -- 2. add the project attributes
+    SELECT p.plan_id, p.name, p.description, p.county, p.jurisdiction, p.mode, p.improvement_type, p.phase, p.cost,
+           e.length_miles, e.n_features,
+           round(e.west, 5) AS west, round(e.south, 5) AS south, round(e.east, 5) AS east, round(e.north, 5) AS north
+    FROM '{(DIR_TEMP / "rtp_projects.parquet").as_posix()}' p
+    JOIN extent e USING (plan_id)
+""")
+con.sql("SELECT mode, count(*) AS projects, round(sum(length_miles), 1) AS miles FROM projects GROUP BY mode ORDER BY mode")
+```
+
+# 3. Scoring features with one distance column per layer
+
+The distance table from `2_distance.qmd` has one row per (feature, layer) within the cap. The browser wants one row per feature, so each layer
+becomes a column. A feature farther than the cap from a layer has an empty (NULL) value in that column.
+
+```{python}
+#| label: segments
+layer_list = ", ".join(f"'{k}'" for k in con.sql("SELECT layer FROM layers ORDER BY category, layer").df()["layer"])
+
+con.sql(f"""
+    -- one row per scoring feature; unique key: seg_id
+    CREATE OR REPLACE TABLE wide AS
+    SELECT * FROM (
+        PIVOT '{(DIR_TEMP / "distances.parquet").as_posix()}'
+        ON layer IN ({layer_list})
+        USING first(distance_ft)
+        GROUP BY seg_id
+    )
+""")
+
+con.sql(f"""
+    CREATE OR REPLACE TABLE segments AS
+    SELECT s.seg_id, s.plan_id, s.kind, CAST(round(s.length_ft) AS INTEGER) AS length_ft,
+           w.* EXCLUDE (seg_id)
+    FROM '{(DIR_TEMP / "rtp_segments.parquet").as_posix()}' s
+    LEFT JOIN wide w USING (seg_id)
+    ORDER BY s.seg_id
+""")
+con.sql("SELECT count(*) AS features, count(DISTINCT seg_id) AS unique_ids, count(*) FILTER (WHERE plan_id NOT IN (SELECT plan_id FROM projects)) AS orphans FROM segments")
+```
+
+```{python}
+#| label: segments-preview
+con.sql("SELECT * FROM segments WHERE deer IS NOT NULL AND wetl IS NOT NULL LIMIT 5")
+```
+
+# 4. Preview the default score
+
+Before writing the files, we check that they reproduce the 2023 scoring rules. The rules (all of which the browser repeats with the user's settings):
+
+1. A layer **counts** for a feature when the feature is closer than the buffer (100 ft by default).
+2. **Category score** = (layers that count, at most the category's max out) / min(max out, layers in the category) x category weight.
+3. **Feature score** = sum of the category scores. It is shown as a **share of the highest feature score**.
+4. Six **bins** on that share: 95%, 85%, 60%, 30%, 1% and "no impact" (below 1%).
+
+```{python}
+#| label: score-preview
+con.sql(f"""
+    CREATE OR REPLACE TABLE default_score AS
+    WITH hits AS (
+        -- 1. layers that count, per feature and category
+        SELECT d.seg_id, l.category, count(*) AS layers_hit
+        FROM '{(DIR_TEMP / "distances.parquet").as_posix()}' d JOIN layers l USING (layer)
+        WHERE d.distance_ft < {DEFAULT_BUFFER_FT}
+        GROUP BY d.seg_id, l.category
+    ),
+    category_scores AS (
+        -- 2. category score
+        SELECT h.seg_id, h.category,
+               least(h.layers_hit, c.default_max_out) / least(c.default_max_out, c.n_layers) * c.default_weight AS score
+        FROM hits h JOIN cats c USING (category)
+    ),
+    feature_scores AS (
+        -- 3. feature score, and the share of the highest one
+        SELECT s.seg_id, s.plan_id, s.length_ft, coalesce(sum(cs.score), 0) AS score
+        FROM segments s LEFT JOIN category_scores cs USING (seg_id)
+        GROUP BY ALL
+    )
+    -- 4. bins
+    SELECT *, score / max(score) OVER () AS share,
+           CASE WHEN score / max(score) OVER () >= 0.95 THEN 1 WHEN score / max(score) OVER () >= 0.85 THEN 2
+                WHEN score / max(score) OVER () >= 0.60 THEN 3 WHEN score / max(score) OVER () >= 0.30 THEN 4
+                WHEN score / max(score) OVER () >= 0.01 THEN 5 ELSE 6 END AS bin
+    FROM feature_scores
+""")
+con.sql("""
+    SELECT bin, count(*) AS features, round(sum(length_ft) / 5280, 1) AS miles,
+           round(100 * sum(length_ft) / sum(sum(length_ft)) OVER (), 1) AS pct_of_length
+    FROM default_score GROUP BY bin ORDER BY bin
+""")
+```
+
+The highest-scoring features, as a sense check (these should be places with many layers close together):
+
+```{python}
+#| label: score-top
+con.sql("""
+    SELECT s.seg_id, p.name, p.county, round(s.score, 2) AS score
+    FROM default_score s JOIN projects p USING (plan_id)
+    ORDER BY s.score DESC LIMIT 8
+""")
+```
+
+# 5. Write the files
+
+Each file is written under a `.tmp` name and then renamed.
+
+```{python}
+#| label: write-json
+cfg = {
+    "cap_ft": CAP_FT,
+    "default_buffer_ft": DEFAULT_BUFFER_FT,
+    "buffer_options_ft": [100, 200, 300, 400, 500, 600],
+    "bin_lows": BIN_LOWS,
+    "bin_names": ["Highest", "High", "Medium-high", "Medium", "Low", "No impact"],
+    "built": pd.Timestamp.now(tz="UTC").strftime("%Y-%m-%d"),
+}
+
+for name, query in {
+    "categories": "SELECT category, name, default_weight, default_max_out, n_layers FROM cats ORDER BY category",
+    "layers": "SELECT layer, category, name FROM layers ORDER BY category, layer",
+}.items():
+    fp = DIR_OUT / f"{name}.json"
+    fp_tmp = DIR_OUT / f"{name}.json.tmp"
+    con.sql(f"COPY ({query}) TO '{fp_tmp.as_posix()}' (FORMAT json, ARRAY true)")
+    fp_tmp.replace(fp)
+
+fp_tmp = DIR_OUT / "config.json.tmp"
+fp_tmp.write_text(json.dumps(cfg, indent=2))
+fp_tmp.replace(DIR_OUT / "config.json")
+print("✅ categories.json, layers.json, config.json")
+```
+
+```{python}
+#| label: write-parquet
+for name in ["projects", "segments"]:
+    fp = DIR_OUT / f"{name}.parquet"
+    fp_tmp = DIR_OUT / f"{name}.parquet.tmp"
+    con.sql(f"COPY (SELECT * FROM {name}) TO '{fp_tmp.as_posix()}' (FORMAT parquet, COMPRESSION zstd)")
+    fp_tmp.replace(fp)
+print("✅ projects.parquet, segments.parquet")
+```
+
+The map geometry is written as **PMTiles**, a single file of vector tiles that MapLibre reads directly with HTTP range requests (no tile server).
+It is much smaller than GeoJSON and fast at any zoom. GDAL (inside DuckDB) reprojects to Web Mercator as it cuts the tiles, and the tiles hold only
+`seg_id` and `plan_id`: the app joins everything else from `segments.parquet`. Scores and distances stay in plain Parquet, so the browser does not load
+geometry it never queries.
+
+Tiles are made for zoom levels 6 to 14. At zoom 14 a pixel is about 10 m, so line pieces of a foot or less are drawn at no zoom level and are dropped
+from the tiles (they still score; see the check below).
+
+```{python}
+#| label: write-pmtiles
+fp = DIR_OUT / "segments.pmtiles"
+fp_tmp = DIR_OUT / "segments.pmtiles.tmp"
+fp_tmp.unlink(missing_ok=True)
+
+con.sql(f"""
+    COPY (
+        SELECT seg_id, plan_id, geom
+        FROM '{(DIR_TEMP / "rtp_segments.parquet").as_posix()}' ORDER BY seg_id
+    ) TO '{fp_tmp.as_posix()}' (
+        FORMAT GDAL, DRIVER 'PMTiles',
+        DATASET_CREATION_OPTIONS ('MINZOOM=6', 'MAXZOOM=14', 'NAME=segments'),
+        LAYER_CREATION_OPTIONS ('NAME=segments')
+    )
+""")
+fp_tmp.replace(fp)
+print("✅ segments.pmtiles")
+```
+
+## Layer tiles
+
+Each prepared layer gets its own PMTiles file in `web/public/data/layers/`. One file per layer means the map loads a layer only when the user switches it on,
+and each layer is its own MapLibre source, so opacity and color are set per layer.
+
+The tiles are **clipped to the six counties where the projects are**, plus a margin of 1,000 ft (the distance cap), so a feature that can influence a score near a county line
+is still drawn. The scores themselves are not affected: distances in `2_distance.qmd` were measured against the complete layers, including Utah County
+(a project at the south end of Salt Lake County can score against features in Utah County). Clipping only decides what is drawn.
+
+```{python}
+#| label: tile-clip
+counties_sql = ", ".join(f"'{c}'" for c in TILE_COUNTIES)
+con.sql(f"""
+    -- the area to draw: the six county boundaries (UGRC, fetched in 0_fetch.qmd) plus the distance cap; one row
+    CREATE OR REPLACE TABLE tile_area AS
+    SELECT ST_Buffer(ST_Union_Agg(geom), {CAP_FT * 0.3048}) AS geom
+    FROM '{(ROOT_DIR / "data" / "remote" / "census" / "counties.parquet").as_posix()}'
+    WHERE FIPS_STR IN ({counties_sql})
+""")
+con.sql("SELECT round(ST_Area(geom) / 2589988.11) AS square_miles, ST_GeometryType(geom) AS type FROM tile_area")
+```
+
+A plain loop writes one file per layer: features entirely inside the area are kept as they are, features crossing its edge are cut (keeping the same kind of geometry), and features outside are dropped.
+
+```{python}
+#| label: write-layer-tiles
+DIR_LAYER_TILES = DIR_OUT / "layers"
+DIR_LAYER_TILES.mkdir(exist_ok=True)
+
+tile_log = []
+for key in sorted(prepared["layer"]):
+    fp_tile = DIR_LAYER_TILES / f"{key}.pmtiles"
+    fp_tmp = DIR_LAYER_TILES / f"{key}.pmtiles.tmp"
+    fp_tmp.unlink(missing_ok=True)
+
+    con.sql(f"""
+        COPY (
+            WITH inside AS (
+                -- 1. layer features that touch the area
+                SELECT l.geom AS geom, t.geom AS area
+                FROM '{(DIR_TEMP / "layers" / f"{key}.parquet").as_posix()}' l, tile_area t
+                WHERE ST_Intersects(l.geom, t.geom)
+            )
+            -- 2. keep whole features that are inside; cut the others at the edge, keeping the same kind of geometry
+            SELECT CASE WHEN ST_Within(geom, area) THEN geom
+                        ELSE ST_CollectionExtract(ST_Intersection(geom, area),
+                             CASE WHEN ST_GeometryType(geom) IN ('POLYGON', 'MULTIPOLYGON') THEN 3
+                                  WHEN ST_GeometryType(geom) IN ('LINESTRING', 'MULTILINESTRING') THEN 2 ELSE 1 END)
+                   END AS geom
+            FROM inside
+        ) TO '{fp_tmp.as_posix()}' (
+            FORMAT GDAL, DRIVER 'PMTiles',
+            DATASET_CREATION_OPTIONS ('MINZOOM=6', 'MAXZOOM=13', 'NAME={key}'),
+            LAYER_CREATION_OPTIONS ('NAME={key}')
+        )
+    """)
+    fp_tmp.replace(fp_tile)
+    tile_log.append((key, round(fp_tile.stat().st_size / 1e6, 2)))
+    print(f"✅ {key:5s} {tile_log[-1][1]:6.2f} MB")
+```
+
+The zoom range stops at 13 (a pixel is about 20 m): the layers are only a backdrop for the projects, and the map enlarges the last zoom level beyond that.
+
+# 7. Checks
+
+What was written, and do the tiles match the table?
+
+```{python}
+#| label: check-files
+files = pd.DataFrame(
+    [(str(p.relative_to(DIR_OUT)), round(p.stat().st_size / 1e6, 2)) for p in sorted(DIR_OUT.rglob("*")) if p.is_file()],
+    columns=["file", "MB"],
+)
+print(f"{len(files)} files, {files.MB.sum():.1f} MB in total, the largest is {files.MB.max()} MB")
+files.sort_values("MB", ascending=False).head(10)
+```
+
+```{python}
+#| label: check-tiles
+con.sql(f"""
+    -- a feature cut by tile edges appears once per tile, so count distinct ids
+    SELECT count(DISTINCT seg_id)                                                    AS features_in_tiles,
+           (SELECT count(*) FROM segments)                                           AS features_in_table,
+           count(*) FILTER (WHERE seg_id NOT IN (SELECT seg_id FROM segments))       AS tile_ids_not_in_table
+    FROM ST_Read('{fp.as_posix()}')
+""")
+```
+
+The features missing from the tiles should be only the tiny line pieces:
+
+```{python}
+#| label: check-tiles-missing
+con.sql(f"""
+    SELECT kind, count(*) AS not_in_tiles, round(min(length_ft), 2) AS shortest_ft, round(max(length_ft), 2) AS longest_ft
+    FROM '{(DIR_TEMP / "rtp_segments.parquet").as_posix()}'
+    WHERE seg_id NOT IN (SELECT seg_id FROM ST_Read('{fp.as_posix()}'))
+    GROUP BY kind
+""")
+```
+
+```{python}
+#| label: check-assert
+n_seg = con.sql("SELECT count(*) FROM segments").fetchall()[0][0]
+n_tiles, n_unknown = con.sql(f"""
+    SELECT count(DISTINCT seg_id), count(*) FILTER (WHERE seg_id NOT IN (SELECT seg_id FROM segments))
+    FROM ST_Read('{fp.as_posix()}')
+""").fetchall()[0]
+n_lost_big = con.sql(f"""
+    SELECT count(*) FROM '{(DIR_TEMP / "rtp_segments.parquet").as_posix()}'
+    WHERE seg_id NOT IN (SELECT seg_id FROM ST_Read('{fp.as_posix()}')) AND (kind = 'point' OR length_ft > 2)
+""").fetchall()[0][0]
+assert n_unknown == 0, "tiles hold ids that are not in the table"
+assert n_lost_big == 0, "tiles lost points or pieces longer than 2 ft"
+n_tile_files = len(list(DIR_LAYER_TILES.glob("*.pmtiles")))
+assert n_tile_files == n_layers, f"expected {n_layers} layer tile files, found {n_tile_files}"
+assert max(p.stat().st_size for p in DIR_OUT.rglob("*") if p.is_file()) < 100e6, "a file is over GitHub's 100 MB limit"
+n_cols = len(con.sql("SELECT * FROM segments LIMIT 0").columns)
+assert n_cols == 4 + n_layers, f"expected {4 + n_layers} columns, found {n_cols}"
+print(f"✅ {n_seg:,} features in the table, {n_tiles:,} in the tiles (only pieces of 2 ft or less are missing), {n_layers} distance columns")
+```

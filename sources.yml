@@ -121,6 +121,13 @@ layers:
     cache: data/remote/census/bg_2024.parquet
     description: Census block groups, ACS 2024 vintage (2020 block groups), Utah. Geometry for the 2020-2024 ACS tables.
 
+  counties:
+    url: https://services1.arcgis.com/99lidPhWCzftIe9K/arcgis/rest/services/UtahCountyBoundaries/FeatureServer/0
+    # UGRC county boundaries, all 29 counties (edited 2026-12-06). Used to clip the map tiles (3_export.qmd).
+    # alternative (Census TIGERweb): https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/State_County/MapServer/11  (where: STATE = '49')
+    cache: data/remote/census/counties.parquet
+    description: Utah county boundaries (UGRC), all counties. Clip area for the web map tiles.
+
   # ── Agricultural and Farmland ──
   agfl:
     url: https://services.arcgis.com/ZzrwjTRez6FJiOq4/arcgis/rest/services/WaterRelatedLandUse_2025/FeatureServer/27

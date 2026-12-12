@@ -154,6 +154,17 @@ These two inputs are used to rebuild the Community Focus Areas in `1_prepare.qmd
 L.update(ensure_layers(["bg_2024"]))
 ```
 
+**County boundaries** come from UGRC (all 29 counties). They are not used in the analysis: `3_export.qmd` clips the map tiles to the counties where projects are.
+
+```{python}
+#| label: fetch-counties
+L.update(ensure_layers(["counties"]))
+con.sql(f"""
+    SELECT count(*) AS counties, count(DISTINCT FIPS_STR) AS unique_fips
+    FROM '{L["counties"].as_posix()}'
+""")
+```
+
 **ACS tables** come from the Census Data API, not from ArcGIS. Each entry under `tables:` in `sources.yml` is requested whole
 (every variable of the table, every block group in Utah) and saved as Parquet. The API key is read from `.env` and is never saved.
 The loop below does the same five steps for each table: skip if cached, request, write the response to a JSON file,

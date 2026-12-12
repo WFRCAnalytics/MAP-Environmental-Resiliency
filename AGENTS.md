@@ -31,7 +31,7 @@ Secrets are in `.env` (never commit, never print): `ARCGIS_USERNAME`, `ARCGIS_PA
 | `0_fetch.qmd` | Downloads inputs whole into `data/remote/`, checks them, builds `data/raw/` inputs. |
 | `1_prepare.qmd` | Community Focus Areas rebuild, layer filters (`LAYER_FILTERS`), 34 prepared layers in `data/temp/layers/`, RTP projects and 0.125-mile scoring features (`data/temp/rtp_projects.parquet`, `rtp_segments.parquet`). |
 | `2_distance.qmd` | Shortest distance (feet, kept up to 1,000) from every scoring feature to every prepared layer: `data/temp/distances.parquet`, long form (`seg_id`, `layer`, `distance_ft`). |
-| `3_export.qmd` | To do: compact export for the web map. |
+| `3_export.qmd` | Files for the web map in `web/public/data/` (tracked, because the private inputs mean CI cannot rebuild them): `categories.json`, `layers.json`, `config.json`, `projects.parquet`, `segments.parquet` (one distance column per layer, NULL beyond the cap), `layers/<key>.pmtiles` (one tile file per prepared layer, geometry only, clipped to the map area), `segments.pmtiles` (vector tiles for MapLibre, zoom 6 to 14, 4.9 MB; the 21 line pieces of 1 ft or less are too small to be in the tiles but still score). |
 | `_src/arcgis_utils.py`, `_src/layer_cache.py` | The only helper code: ArcGIS REST download (`ensure_layers`, `describe_cache`). |
 | `data/raw/` (tracked), `data/remote/`, `data/temp/` (ignored) | Offline inputs; untouched copies; intermediates. All rebuildable except `raw/`. |
 | `web/` | Svelte 5 map (not started). |
@@ -73,6 +73,8 @@ Segments of 0.125 miles (660 ft from the start of each line part, the remainder 
 | 2026-12 | `1_prepare.qmd` writes every analysis layer once to `data/temp/layers/<key>.parquet` (geometry only; filter applied, invalid polygons repaired, empties dropped). Wetlands are simplified at 100 ft with `ST_SimplifyPreserveTopology` (73 million to 2 million vertices, 718 MB to 21 MB); riparian is not simplified, as in 2023. The 2023 Community Focus Areas layer is replaced by the 2027 rebuild. |
 | 2026-12 | RTP projects: `plan_id` is the project key (unique across all six layers; `unique_id` is not usable). One project, `A-S-376`, is drawn as two points: one row in the projects table, two scoring features. Scoring features (28,681 line pieces + 262 points) are in one table so `2_distance` is a single join. Short last pieces are kept, as in 2023 (345 of 28,681 are under 100 ft). |
 | 2026-12 | Distances (`2_distance.qmd`): cap 1,000 ft (the 2023 app's largest buffer was 600 ft); rows only for pairs within the cap; whole feet. Polygons are cut with `ST_Subdivide(geom, 256)` before `ST_DWithin` (floodplains 295 s to 16 s, same answer). 31 of 34 layers have rows; `bisn`, `cabs`, `cstg` never come near a project (also true in 2023). Checked against the 2023 ArcGIS join output (`*_joined` in `process.gdb.zip`): same order of magnitude per layer. The shipped `within_buffers/*.json` are not a like-for-like reference. |
+| 2026-12 | Export (`3_export.qmd`): scoring defaults are the 2023 ones (category weight 10, max out min(4, layers in category), buffer 100 ft, a layer counts when the distance is strictly below the buffer, six bins at 95/85/60/30/1 percent of the highest feature score). The app scores each piece by its real `length_ft`; 2023 assumed 0.125 mile for every piece. Layer names are the 2023 ones, except Equity Focus Areas, now Community Focus Areas. The map geometry is exported as PMTiles (GDAL reprojects to Web Mercator while cutting tiles; this is the only place data leaves EPSG:26912); scores and distances stay in plain Parquet, which has no geometry, so the browser loads nothing it does not query. Default-score preview: 0.8 of 3,478 miles in the top bin, 54.8 + 2.6 in the next two, 10 percent "no impact". |
+| 2026-12 | Layer tiles: one PMTiles file per prepared layer (`web/public/data/layers/`), so the app can toggle and set the opacity of each layer separately and loads only what is switched on. Tiles are clipped to the six counties with projects (Box Elder, Davis, Morgan, Salt Lake, Tooele, Weber; UGRC county boundaries, `counties` in `sources.yml`, all 29 counties cached) plus a 1,000 ft margin (the distance cap); the clip affects drawing only. Scoring still uses all seven counties and the complete layers, so Utah County features count for projects at the south end of Salt Lake County. Result: 34 layer files, 22 MB in total (wetlands 6.8 MB, agriculture 6.5 MB, steep slopes 3.1 MB); everything in `web/public/data/` is 28.5 MB. Unclipped it was 71 MB (wetlands 32 MB). Files must stay under GitHub's 100 MB limit. |
 | 2026-12 | Public Access Properties (`PAPR`) is **deferred**: the 2023 AGOL item is permission-denied. A 2023 copy (`PAPR_orig_fltr`, 277 polygons) is imported to `data/raw/papr_2023.parquet` as a temporary stand-in. Owner is checking who publishes it. |
 
 ## Pitfalls
@@ -88,11 +90,11 @@ Segments of 0.125 miles (660 ft from the start of each line part, the remainder 
 
 ## Status and next steps
 
-Done: environment, `0_fetch.qmd` (6 RTP layers, 33 environmental layers, Census tables, FEMA floodplains, Public Access Properties stand-in), `1_prepare.qmd` (Community Focus Areas, layer filters, 34 prepared layers, wetland simplification, RTP projects and scoring features). `2_distance.qmd` (distance table, 31 of 34 layers with hits).
+Done: environment, `0_fetch.qmd` (6 RTP layers, 33 environmental layers, Census tables, FEMA floodplains, Public Access Properties stand-in), `1_prepare.qmd` (Community Focus Areas, layer filters, 34 prepared layers, wetland simplification, RTP projects and scoring features). `2_distance.qmd` (distance table, 31 of 34 layers with hits), `3_export.qmd` (web files and a preview of the default score).
 
 Next, in order:
 
-1. `3_export.qmd`, then the Svelte 5 app in `web/` and the GitHub Pages workflow.
+1. The Svelte 5 app in `web/` (DuckDB-WASM scoring, MapLibre map) and the GitHub Pages workflow. UI design is still to be decided.
 
 Open source questions (see `SOURCES.md`): Public Access Properties; whether UGS `Test27June23` is current; staleness of some habitat layers and the December 2024 DEQ waste layers; whether WFRC publishes an official 2027 Community Focus Areas update.
 

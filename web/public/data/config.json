@@ -1,0 +1,29 @@
+{
+  "cap_ft": 1000,
+  "default_buffer_ft": 100,
+  "buffer_options_ft": [
+    100,
+    200,
+    300,
+    400,
+    500,
+    600
+  ],
+  "bin_lows": [
+    0.95,
+    0.85,
+    0.6,
+    0.3,
+    0.01,
+    0.0
+  ],
+  "bin_names": [
+    "Highest",
+    "High",
+    "Medium-high",
+    "Medium",
+    "Low",
+    "No impact"
+  ],
+  "built": "2026-12-12"
+}

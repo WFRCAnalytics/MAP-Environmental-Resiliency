@@ -17,6 +17,8 @@ website:
         text: "1 Prepare"
       - href: 2_distance.qmd
         text: "2 Distance"
+      - href: 3_export.qmd
+        text: "3 Export"
 
 format:
   html:

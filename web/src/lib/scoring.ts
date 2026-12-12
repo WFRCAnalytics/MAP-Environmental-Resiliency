@@ -1,5 +1,17 @@
 import type { CatSetting, Data, Scores } from './types';
 
+/** One piece's score in each category (same rule as below), for the segment table: weight x min(hits, max out) / min(max out, layers checked). */
+export function pieceCatScores(data: Data, cat: Record<string, CatSetting>, counts: Record<string, boolean>, i: number): number[] {
+  return data.categories.map((c) => {
+    const st = cat[c.category], used = data.layersByCat[c.category].filter((l) => counts[l]);
+    const div = Math.min(st.maxout, used.length);
+    if (!div) return 0;
+    let hits = 0;
+    for (const l of used) { const v = data.seg.d[l][i]; if (v >= 0 && v < st.buffer) hits++; }
+    return (Math.min(hits, st.maxout) / div) * st.weight;
+  });
+}
+
 /**
  * The 2023 scoring rule on the pre-measured distances (see 3_export.qmd for the same rule in SQL).
  *
@@ -16,6 +28,7 @@ export function computeScores(
   const n = seg.n;
   const score = new Float32Array(n);
   const reach: Record<string, number> = {};
+  const hit: Record<string, Uint8Array> = {};
 
   for (const c of categories) {
     const st = cat[c.category];
@@ -24,13 +37,14 @@ export function computeScores(
     const div = Math.min(maxout, arrs.length);
     const f = div ? weight / div : 0;
     let reached = 0;
+    const h = (hit[c.category] = new Uint8Array(n));
     for (let i = 0; i < n; i++) {
       let hits = 0;
       for (let k = 0; k < arrs.length; k++) {
         const d = arrs[k][i];
         if (d >= 0 && d < buf) hits++;
       }
-      if (hits > 0) reached++;
+      if (hits > 0) { reached++; h[i] = 1; }
       score[i] += Math.min(hits, maxout) * f;
     }
     reach[c.category] = reached / n;
@@ -48,5 +62,5 @@ export function computeScores(
     while (b < lows.length - 1 && s < lows[b]) b++;
     bin[i] = b;
   }
-  return { score, share, bin, reach };
+  return { score, share, bin, reach, hit };
 }

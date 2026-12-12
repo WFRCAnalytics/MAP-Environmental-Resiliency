@@ -8,7 +8,7 @@
   <div class="dh2"><h2>How the score works</h2><button class="btn-ghost" onclick={() => (app.methodsOpen = false)}>Close</button></div>
   <div class="db">
     <h3>Pieces</h3>
-    <p>Every line project is cut into pieces of 0.125 mile (660 ft); the last piece of each line is whatever remains. A point project is one piece. Each piece is scored on its own.</p>
+    <p>Every line project is cut into pieces of 0.125 mile (660 ft); the last piece of each line is whatever remains. A point project is one piece. Each piece is scored on its own. As in the 2023 map, every line piece counts as 0.125 mile in the miles and percents, even a shorter last piece.</p>
     <h3>Distances</h3>
     <p>For every piece and every layer, the shortest distance in feet was measured once and kept up to 1,000 ft. A layer counts for a piece when that distance is less than the search distance.</p>
     <h3>Score</h3>
@@ -17,6 +17,8 @@
       <li>Piece score: the sum of the category scores, shown as a percent of the highest piece score.</li>
       <li>Classes: Highest 95% or more, High 85%, Medium-high 60%, Medium 30%, Low 1%, No impact below that.</li>
     </ul>
+    <h3>Ranking and report</h3>
+    <p>Projects are ranked by the miles of line in the classes you choose, or by the share of their own length in those classes. The full report lists every ranked project with the miles that have a checked layer of each category within that category's search distance.</p>
     <h3>Layers</h3>
     <p>Thirty-four layers in ten categories. Community Focus Areas are rebuilt from the 2020 to 2024 ACS, and Public Access Properties still use the 2023 copy. Layers drawn on the map are clipped to the six counties with projects plus 1,000 ft; scoring uses the complete layers, including Utah County.</p>
   </div>

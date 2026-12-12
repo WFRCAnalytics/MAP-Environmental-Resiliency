@@ -19,6 +19,8 @@ export const MODES: [string, string, string][] = [
 export const MODE_SHORT: Record<string, string> = { Highway: 'Road', 'Active Transportation': 'Active', Transit: 'Transit' };
 export const RANK_OPTS = ['Highest', 'High or higher', 'Medium-high or higher', 'Medium or higher'];
 export const FT_PER_MILE = 5280;
+/** Every line piece counts as 0.125 mile (660 ft) in the miles and percents, as in the 2023 app, whatever its real length (the last piece of a line is shorter). */
+export const PIECE_FT = 660;
 
 export interface Basemap { ugrc?: 'lite' | 'dark'; id: string; name: string; note: string; style?: string; tiles?: string[]; maxzoom?: number; attribution?: string; swatch: string
   water: string

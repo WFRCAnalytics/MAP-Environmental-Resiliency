@@ -264,8 +264,9 @@ con.sql(f"""
     FROM feature_scores
 """)
 con.sql("""
-    SELECT bin, count(*) AS features, round(sum(length_ft) / 5280, 1) AS miles,
-           round(100 * sum(length_ft) / sum(sum(length_ft)) OVER (), 1) AS pct_of_length
+    -- as in the web map and the 2023 app, every line piece counts as 0.125 mile (660 ft); a point counts 0
+    SELECT bin, count(*) AS features, round(sum(CASE WHEN length_ft > 0 THEN 660 ELSE 0 END) / 5280, 1) AS miles,
+           round(100 * sum(CASE WHEN length_ft > 0 THEN 660 ELSE 0 END) / sum(sum(CASE WHEN length_ft > 0 THEN 660 ELSE 0 END)) OVER (), 1) AS pct_of_length
     FROM default_score GROUP BY bin ORDER BY bin
 """)
 ```

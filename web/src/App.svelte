@@ -12,6 +12,8 @@
   import SearchPopover from './components/SearchPopover.svelte';
   import ExportMenu from './components/ExportMenu.svelte';
   import MethodsDialog from './components/MethodsDialog.svelte';
+  import ReportDialog from './components/ReportDialog.svelte';
+  import SegmentsDialog from './components/SegmentsDialog.svelte';
   import Tooltip from './components/Tooltip.svelte';
   import Toast from './components/Toast.svelte';
 
@@ -67,6 +69,8 @@
   {#if app.searchOpen}<SearchPopover />{/if}
   {#if app.exportOpen}<ExportMenu svg={() => map?.svg()} png={() => map?.png()} />{/if}
   <MethodsDialog />
+  <ReportDialog />
+  <SegmentsDialog />
 {/if}
 <Tooltip />
 <Toast />

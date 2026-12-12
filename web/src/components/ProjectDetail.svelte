@@ -43,7 +43,7 @@
   </div>
   {#if piece}
     <div class="dsec">
-      <div class="thead"><span>Selected piece, {d.seg.kind[piece.i] ? 'point project' : fmt(d.seg.len[piece.i], 0) + ' ft'}</span><b>{fmt(piece.share * 100, 0)}% of highest</b></div>
+      <div class="thead"><span>Selected piece, {d.seg.kind[piece.i] ? 'point project' : fmt(d.seg.geo[piece.i], 0) + ' ft'}</span><b>{fmt(piece.share * 100, 0)}% of highest</b></div>
       <span class="cls-pill"><i style="background:{app.palette[piece.bin]};box-shadow:0 0 0 1px var(--border)"></i>{BIN_NAMES[piece.bin]}</span>
       <div style="height:6px"></div>
       {#each piece.rows as r}
@@ -57,5 +57,6 @@
   {:else}
     <div class="dnote"><Icon name="cursor" /><span>Select a piece of the project on the map to see which layers drive its score.</span></div>
   {/if}
-  <div class="dfoot"><button class="btn-line" onclick={() => app.zoomTo(p)}><Icon name="pin" size={16} />Zoom to project</button></div>
+  <div class="dfoot"><button class="btn-line" onclick={() => app.zoomTo(p)}><Icon name="pin" size={16} />Zoom to project</button>
+    <button class="btn-line" onclick={() => (app.segTableOpen = true)} data-tip="Every piece of this project with its score in each category"><Icon name="table" size={16} />Segment table</button></div>
 </div>

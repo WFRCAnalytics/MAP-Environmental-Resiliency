@@ -8,7 +8,9 @@ export interface Project {
 }
 /** One scoring feature per row: a piece of a line (0.125 mile) or a point. d[layer][i] is feet, -1 when beyond the cap. */
 export interface Segments {
-  n: number; id: string[]; plan: Uint16Array; kind: Uint8Array; len: Float32Array;
+  n: number; id: string[]; plan: Uint16Array; kind: Uint8Array;
+  /** length counted in miles and percents: 660 ft for a line piece, 0 for a point */ len: Float32Array;
+  /** real length of the piece geometry in feet */ geo: Float32Array;
   d: Record<string, Int16Array>;
 }
 export interface Data {
@@ -18,4 +20,4 @@ export interface Data {
   layersByCat: Record<string, string[]>; layerName: Record<string, string>; layerCat: Record<string, string>;
 }
 export interface CatSetting { weight: number; maxout: number; buffer: number }
-export interface Scores { score: Float32Array; share: Float32Array; bin: Uint8Array; reach: Record<string, number> }
+export interface Scores { score: Float32Array; share: Float32Array; bin: Uint8Array; reach: Record<string, number>; /** per category: 1 when a checked layer of it is within the category's search distance */ hit: Record<string, Uint8Array> }

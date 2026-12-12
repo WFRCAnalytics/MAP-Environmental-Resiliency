@@ -22,6 +22,10 @@ export class App {
   // projects panel
   mode = $state('All');
   rankBin = $state(2);
+  /** rank projects by the counted miles or by their share of own length in the chosen classes */
+  rankBy = $state<'length' | 'percent'>('length');
+  reportOpen = $state(false);
+  segTableOpen = $state(false);
   selected = $state<number | null>(null);           // project index
   piece = $state<number | null>(null);              // selected piece (segment index)
   fit = $state<{ bbox: [number, number, number, number]; n: number } | null>(null);
@@ -83,18 +87,33 @@ export class App {
     return out;
   });
 
+  /** per project and category: feet of line with a checked layer of the category within its search distance */
+  catFeet = $derived.by(() => {
+    const d = this.data, sc = this.scores;
+    if (!d || !sc) return new Float64Array(0);
+    const nc = d.categories.length, out = new Float64Array(d.projects.length * nc);
+    d.categories.forEach((c, k) => {
+      const h = sc.hit[c.category];
+      for (let i = 0; i < d.seg.n; i++) if (h[i]) out[d.seg.plan[i] * nc + k] += d.seg.len[i];
+    });
+    return out;
+  });
+
+  /** every project in the chosen classes, ranked; `rows` is the top 25 shown in the panel */
   ranking = $derived.by(() => {
     const d = this.data;
-    if (!d) return { rows: [] as { p: number; cum: number; tot: number }[], count: 0 };
-    const rows: { p: number; cum: number; tot: number }[] = [];
+    type Row = { p: number; cum: number; tot: number; pct: number };
+    if (!d) return { rows: [] as Row[], all: [] as Row[], count: 0 };
+    const rows: Row[] = [];
     for (let p = 0; p < d.projects.length; p++) {
       if (this.mode !== 'All' && d.projects[p].mode !== this.mode) continue;
       let tot = 0, cum = 0;
       for (let b = 0; b < 6; b++) { const v = this.projBin[p * 6 + b]; tot += v; if (b <= this.rankBin) cum += v; }
-      if (cum > 0) rows.push({ p, cum, tot });
+      if (cum > 0) rows.push({ p, cum, tot, pct: cum / tot });
     }
-    rows.sort((a, b) => b.cum - a.cum);
-    return { rows: rows.slice(0, 25), count: rows.length };
+    if (this.rankBy === 'percent') rows.sort((a, b) => b.pct - a.pct || b.cum - a.cum);
+    else rows.sort((a, b) => b.cum - a.cum);
+    return { rows: rows.slice(0, 25), all: rows, count: rows.length };
   });
 
   /** is the piece drawn? (mode filter and class toggles) */

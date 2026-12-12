@@ -2,6 +2,7 @@ import type { Map as MlMap } from 'maplibre-gl';
 import { BASEMAPS, BIN_NAMES, CAT_COL, FT_PER_MILE, MODE_SHORT } from './constants';
 import logoUrl from '../assets/wfrc-white.png';
 import { app } from './app.svelte';
+import { pieceCatScores } from './scoring';
 import { toast } from './ui.svelte';
 
 function download(name: string, text: string, type: string) {
@@ -18,11 +19,11 @@ const css = (n: string) => getComputedStyle(document.documentElement).getPropert
 /** The scored pieces: score, class, layers counted per category and the names of the layers within distance. */
 export function exportPiecesCsv() {
   const d = app.data!, sc = app.scores!;
-  const head = ['seg_id', 'plan_id', 'project', 'mode', 'county', 'length_ft', 'score_percent', 'class', ...d.categories.map((c) => c.name + ' (layers counted)'), 'layers_within_distance'];
+  const head = ['seg_id', 'plan_id', 'project', 'mode', 'county', 'geometry_length_ft', 'score_percent', 'class', ...d.categories.map((c) => c.name + ' (layers counted)'), 'layers_within_distance'];
   const rows = [head.map(csvCell).join(',')];
   for (let i = 0; i < d.seg.n; i++) {
     const pr = d.projects[d.seg.plan[i]];
-    const row: unknown[] = [d.seg.id[i], pr.id, pr.name, pr.mode, pr.county, d.seg.kind[i] ? '' : d.seg.len[i], Math.round(sc.share[i] * 1000) / 10, BIN_NAMES[sc.bin[i]]];
+    const row: unknown[] = [d.seg.id[i], pr.id, pr.name, pr.mode, pr.county, d.seg.kind[i] ? '' : Math.round(d.seg.geo[i]), Math.round(sc.share[i] * 1000) / 10, BIN_NAMES[sc.bin[i]]];
     const names: string[] = [];
     for (const c of d.categories) {
       const st = app.cat[c.category]; let h = 0;
@@ -39,13 +40,68 @@ export function exportPiecesCsv() {
   toast(`Saved ${d.seg.n.toLocaleString()} scored pieces as CSV`);
 }
 
+/**
+ * The ranking as a table: every ranked project (in the chosen mode and classes) with the counted miles of line that have a checked layer of
+ * each category within that category's search distance. The two lines above the rows repeat the weights and distances in force.
+ */
+export function reportTable() {
+  const d = app.data!, nc = d.categories.length, mi = (ft: number) => Math.round((ft / FT_PER_MILE) * 1000) / 1000;
+  const head = ['Rank', 'Plan ID', 'Project', 'Mode', 'County', 'Counted miles', ...d.categories.map((c) => c.name)];
+  const settings = [
+    ['', '', '', '', '', 'Weight', ...d.categories.map((c) => String(app.cat[c.category].weight))],
+    ['', '', '', '', '', 'Search distance (ft)', ...d.categories.map((c) => String(app.cat[c.category].buffer))],
+    ['', '', '', '', '', 'Max out', ...d.categories.map((c) => String(app.cat[c.category].maxout))],
+  ];
+  const rows = app.ranking.all.map((r, k) => {
+    const p = d.projects[r.p];
+    return [k + 1, p.id, p.name, MODE_SHORT[p.mode] ?? p.mode, p.county, p.miles ? mi(r.tot) : 'point',
+      ...d.categories.map((_, c) => { const v = app.catFeet[r.p * nc + c]; return v > 0 ? mi(v) : ''; })];
+  });
+  return { head, settings, rows };
+}
+export function exportReportCsv() {
+  const t = reportTable();
+  download('rtp-2027-category-report.csv', '\ufeff' + [t.head, ...t.settings, ...t.rows].map((r) => r.map(csvCell).join(',')).join('\r\n'), 'text/csv');
+  toast(`Saved ${t.rows.length.toLocaleString()} projects as CSV`);
+}
+export async function copyReport() {
+  const t = reportTable();
+  try { await navigator.clipboard.writeText([t.head, ...t.settings, ...t.rows].map((r) => r.join('\t')).join('\n')); toast('Table copied. Paste it into Excel or Word.'); }
+  catch { toast('Could not copy. Use the CSV download instead.'); }
+}
+
+/** The selected project's pieces: number, real length, percent of the highest piece score, score and the score in each category. */
+export function segmentTable(p: number) {
+  const d = app.data!, sc = app.scores!;
+  const head = ['Segment', 'Length (ft)', '% of highest', 'Score', ...d.categories.map((c) => c.name)];
+  const rows: { i: number; cells: (string | number)[] }[] = [];
+  for (let i = 0; i < d.seg.n; i++) {
+    if (d.seg.plan[i] !== p) continue;
+    const cs = pieceCatScores(d, app.cat, app.counts, i);
+    rows.push({ i, cells: [Number(d.seg.id[i].split('-').pop()), d.seg.kind[i] ? 'point' : Math.round(d.seg.geo[i]),
+      Math.round(sc.share[i] * 1000) / 10, Math.round(sc.score[i] * 100) / 100, ...cs.map((v) => (v > 0 ? Math.round(v * 100) / 100 : ''))] });
+  }
+  const settings = ['Weight', 'Search distance (ft)', 'Max out'].map((n, k) => ['', '', '', n, ...d.categories.map((c) => String([app.cat[c.category].weight, app.cat[c.category].buffer, app.cat[c.category].maxout][k]))]);
+  return { head, settings, rows };
+}
+export function exportSegmentsCsv(p: number) {
+  const d = app.data!, t = segmentTable(p);
+  download(`rtp-2027-${d.projects[p].id}-segments.csv`, '\ufeff' + [t.head, ...t.settings, ...t.rows.map((r) => r.cells)].map((r) => r.map(csvCell).join(',')).join('\r\n'), 'text/csv');
+  toast(`Saved ${t.rows.length} segments as CSV`);
+}
+export async function copySegments(p: number) {
+  const t = segmentTable(p);
+  try { await navigator.clipboard.writeText([t.head, ...t.settings, ...t.rows.map((r) => r.cells)].map((r) => r.join('\t')).join('\n')); toast('Table copied. Paste it into Excel or Word.'); }
+  catch { toast('Could not copy. Use the CSV download instead.'); }
+}
+
 /** One row per project with the miles in each class. */
 export function exportProjectsCsv() {
   const d = app.data!;
-  const head = ['plan_id', 'project', 'mode', 'county', 'miles_total', ...BIN_NAMES.map((n) => 'miles_' + n.toLowerCase().replace(/[- ]/g, '_'))];
+  const head = ['plan_id', 'project', 'mode', 'county', 'miles_total', 'miles_counted', ...BIN_NAMES.map((n) => 'miles_' + n.toLowerCase().replace(/[- ]/g, '_'))];
   const rows = [head.join(',')];
   d.projects.forEach((p, k) => {
-    rows.push([p.id, p.name, p.mode, p.county, p.miles, ...BIN_NAMES.map((_, b) => (p.miles ? Math.round((app.projBin[k * 6 + b] / FT_PER_MILE) * 1000) / 1000 : ''))].map(csvCell).join(','));
+    rows.push([p.id, p.name, p.mode, p.county, p.miles, p.miles ? Math.round((Array.from({ length: 6 }, (_, b) => app.projBin[k * 6 + b]).reduce((x, y) => x + y, 0) / FT_PER_MILE) * 1000) / 1000 : '', ...BIN_NAMES.map((_, b) => (p.miles ? Math.round((app.projBin[k * 6 + b] / FT_PER_MILE) * 1000) / 1000 : ''))].map(csvCell).join(','));
   });
   download('rtp-2027-project-summary.csv', '\ufeff' + rows.join('\r\n'), 'text/csv');
   toast(`Saved ${d.projects.length.toLocaleString()} projects as CSV`);

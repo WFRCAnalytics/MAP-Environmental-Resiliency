@@ -131,7 +131,7 @@
       showTip(
         `<div class="tt">${esc(pr.name)}</div>` +
         `<div class="sub">${esc(MODE_SHORT[pr.mode] ?? pr.mode)}${pr.county ? ', ' + esc(pr.county) : ''}</div>` +
-        `<div class="here"><i class="tk2" style="background:${app.palette[sc.bin[i]]};box-shadow:0 0 0 1px var(--border)"></i><span>This ${d.seg.kind[i] ? 'point' : 'piece'}: <b>${BIN_NAMES[sc.bin[i]]}</b>${d.seg.kind[i] ? '' : ', ' + Math.round(d.seg.len[i]).toLocaleString() + ' ft long'}</span></div>` +
+        `<div class="here"><i class="tk2" style="background:${app.palette[sc.bin[i]]};box-shadow:0 0 0 1px var(--border)"></i><span>This ${d.seg.kind[i] ? 'point' : 'piece'}: <b>${BIN_NAMES[sc.bin[i]]}</b>${d.seg.kind[i] ? '' : ', ' + Math.round(d.seg.geo[i]).toLocaleString() + ' ft long'}</span></div>` +
         chart,
         r.left + e.point.x, r.top + e.point.y);
     });

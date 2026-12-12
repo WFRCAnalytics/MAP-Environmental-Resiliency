@@ -1,5 +1,6 @@
 import { parquetReadObjects } from 'hyparquet';
 import { compressors } from 'hyparquet-compressors';
+import { PIECE_FT } from './constants';
 import type { Category, Config, Data, Layer, Project } from './types';
 
 /** Where the files written by 3_export.qmd are served from. */
@@ -41,7 +42,7 @@ export async function loadData(): Promise<Data> {
   // one typed array per layer: feet, or -1 when the layer is farther than the cap
   const n = segRows.length;
   const seg = {
-    n, id: new Array<string>(n), plan: new Uint16Array(n), kind: new Uint8Array(n), len: new Float32Array(n),
+    n, id: new Array<string>(n), plan: new Uint16Array(n), kind: new Uint8Array(n), len: new Float32Array(n), geo: new Float32Array(n),
     d: {} as Record<string, Int16Array>,
   };
   for (const l of layers) seg.d[l.layer] = new Int16Array(n);
@@ -50,7 +51,8 @@ export async function loadData(): Promise<Data> {
     seg.id[i] = r.seg_id;
     seg.plan[i] = planIndex.get(r.plan_id)!;
     seg.kind[i] = r.kind === 'point' ? 1 : 0;
-    seg.len[i] = Number(r.length_ft ?? 0);
+    seg.geo[i] = Number(r.length_ft ?? 0);
+    seg.len[i] = seg.kind[i] ? 0 : PIECE_FT;
     for (const l of layers) {
       const v = r[l.layer];
       seg.d[l.layer][i] = v == null ? -1 : Number(v);

@@ -35,6 +35,7 @@ export async function loadData(): Promise<Data> {
     id: r.plan_id, name: r.name, description: r.description ?? '', county: (r.county ?? '').trim(),
     jurisdiction: r.jurisdiction ?? '', mode: r.mode, improvement: r.improvement_type ?? '', phase: r.phase ?? '',
     cost: r.cost == null ? null : Number(r.cost), miles: Number(r.length_miles ?? 0),
+    from: (r.begin_place ?? '').trim(), to: (r.end_place ?? '').trim(),
     bbox: [r.west, r.south, r.east, r.north],
   }));
   const planIndex = new Map(projects.map((p, i) => [p.id, i]));

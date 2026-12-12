@@ -3,6 +3,7 @@
   import type { Category } from '../lib/types';
   import { CAT_COL } from '../lib/constants';
   import Icon from './Icon.svelte';
+  import Distance from './Distance.svelte';
 
   let { c }: { c: Category } = $props();
   const d = app.data!;
@@ -12,7 +13,6 @@
   let used = $derived(layers.filter((l) => app.counts[l]).length);
   let allShown = $derived(layers.every((l) => app.shown[l]));
   let reach = $derived((app.scores?.reach[c.category] ?? 0) * 100);
-  const buffers = d.config.buffer_options_ft;
 
   // Press on a checkbox or eye and drag down the list: every row it passes gets the same new state as the first one
   // (like painting cells). A plain click is the one-row case. Keyboard use (click with no pointer) toggles as usual.
@@ -63,7 +63,7 @@
       <p class="reachline"><b>{reach.toFixed(0)}%</b> of project pieces have a counted layer within the distance
         <span class="track"><span class="fill" style="width:{reach}%"></span></span></p>
       <div class="row2">
-        <div><span class="lbl">Max out layers <button class="help" aria-label="What is max out?" data-tip="The most layers in this category that can count for one piece. A piece near more layers than this scores the same as one near exactly this many, so a few overlapping layers cannot outweigh the rest.">?</button></span>
+        <div><span class="lbl">Max out layers <button class="help" aria-label="What is max out?" data-tip="The most layers in this category that can count for one piece. Select for a picture." onclick={() => { app.maxoutCat = c.category; app.maxoutOpen = true; }}>?</button></span>
           <div class="step" role="group" aria-label="Max out layers for {c.name}">
             <button aria-label="One fewer" disabled={st.maxout <= 1} onclick={() => (st.maxout = Math.max(1, st.maxout - 1))}>&minus;</button>
             <input type="number" inputmode="numeric" min="1" max={layers.length} step="1" value={st.maxout} aria-label="Max out layers, 1 to {layers.length}"
@@ -73,9 +73,9 @@
             <button aria-label="One more" disabled={st.maxout >= layers.length} onclick={() => (st.maxout = Math.min(layers.length, st.maxout + 1))}>+</button>
             <span class="of">of {layers.length} {layers.length === 1 ? 'layer' : 'layers'}</span>
           </div></div>
-        <div>Search distance, ft
-          <div class="seg sm">{#each buffers as b}<button aria-pressed={st.buffer === b} onclick={() => (st.buffer = b)}>{b}</button>{/each}</div></div>
       </div>
+      <div class="catdist"><span class="lbl">Search distance for {c.name}</span>
+        <Distance compact value={st.buffer} label="Search distance for {c.name}" onchange={(v) => (st.buffer = v)} /></div>
       <div class="lcap">Layers ({used} of {layers.length} count){#if layers.length > 2}<button class="help" aria-label="Switching several layers" data-tip="Checked layers count toward the score; the eye draws a layer on the map. Press on a checkbox or eye and drag down the list to switch several at once.">?</button>{/if}</div>
       {#if layers.length > 1}
         <div class="lbulk">
@@ -85,8 +85,11 @@
       {/if}
       <ul class="lnames" class:painting bind:this={list}>
         {#each layers as l}
+          {@const sh = app.layerShare[l] ?? 0}
+          {@const flat = sh > 0.9 || sh < 0.01}
           <li><div class="lrow" class:off={!app.counts[l]} data-l={l}>
             <label onpointerdown={(e) => down(e, 'counts', l)}><input type="checkbox" checked={app.counts[l]} onclick={(e) => key(e, 'counts', l)} /><span title={d.layerName[l]}>{d.layerName[l]}</span></label>
+            <span class="lm" class:flat data-tip={flat ? (sh > 0.9 ? 'At this distance the layer is near almost every project, so it cannot tell them apart.' : 'At this distance the layer is near almost no project, so it hardly changes any ranking.') : 'Share of line pieces with this layer within the search distance.'}><i style="width:{sh * 100}%"></i><b>{sh < 0.005 ? '<1' : Math.round(sh * 100)}%</b></span>
             <button class="eye sm" aria-pressed={app.shown[l]} aria-label="Show {d.layerName[l]} on the map" onpointerdown={(e) => down(e, 'shown', l)} onclick={(e) => key(e, 'shown', l)}><Icon name={app.shown[l] ? 'eye' : 'eye-off'} size={16} /></button>
             {#if app.shown[l]}
               <div class="opa"><span>Opacity</span>

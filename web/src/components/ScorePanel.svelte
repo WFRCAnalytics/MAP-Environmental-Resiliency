@@ -2,6 +2,7 @@
   import { app } from '../lib/app.svelte';
   import Icon from './Icon.svelte';
   import CategoryRow from './CategoryRow.svelte';
+  import Distance from './Distance.svelte';
 
   const d = app.data!;
   let nShown = $derived(d.layers.filter((l) => app.shown[l.layer]).length);
@@ -16,10 +17,8 @@
     </button>
   </div>
   <div class="blk">
-    <div class="lab">Search distance, in feet <button class="help" data-tip="Applies to every category. Open a category to set its own.">?</button></div>
-    <div class="seg" role="group" aria-label="Search distance in feet">
-      {#each d.config.buffer_options_ft as b}<button aria-pressed={app.buffer === b} onclick={() => app.setBuffer(b)}>{b}</button>{/each}
-    </div>
+    <div class="lab">Search distance <button class="help" data-tip="Applies to every category. A layer counts for a piece when it is closer than this, up to one mile in 50 ft steps. Open a category to set its own.">?</button></div>
+    <Distance value={app.buffer} label="Search distance" onchange={(v) => app.setBuffer(v)} />
   </div>
   </div>
   <div class="scroll">

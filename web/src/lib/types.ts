@@ -1,9 +1,10 @@
 export interface Category { category: string; name: string; default_weight: number; default_max_out: number; n_layers: number }
 export interface Layer { layer: string; category: string; name: string }
-export interface Config { cap_ft: number; default_buffer_ft: number; buffer_options_ft: number[]; bin_lows: number[]; bin_names: string[]; built: string }
+export interface Config { cap_ft: number; default_buffer_ft: number; buffer_step_ft?: number; bin_lows: number[]; bin_names: string[]; built: string }
 export interface Project {
   id: string; name: string; description: string; county: string; jurisdiction: string;
   mode: string; improvement: string; phase: string; cost: number | null; miles: number;
+  /** where the project starts and ends ("from X to Y"), empty when the source has none */ from: string; to: string;
   bbox: [number, number, number, number];
 }
 /** One scoring feature per row: a piece of a line (0.125 mile) or a point. d[layer][i] is feet, -1 when beyond the cap. */

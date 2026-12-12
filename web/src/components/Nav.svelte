@@ -16,6 +16,7 @@
     </button>
   </div>
   <div class="r">
+    <button class="btn-ghost" aria-pressed={app.insightsOpen} onclick={() => (app.insightsOpen = !app.insightsOpen)}><Icon name="chart" /><span>Insights</span></button>
     <button class="btn-ghost" onclick={() => (app.methodsOpen = true)}><Icon name="info" /><span>Methods</span></button>
     <button class="btn-solid" aria-haspopup="menu" aria-expanded={app.exportOpen} onclick={() => { app.searchOpen = false; app.exportOpen = !app.exportOpen; }}><Icon name="download" /><span>Export</span></button>
     <button class="btn-ghost icon-btn" aria-label={app.theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'} onclick={() => { app.theme = app.theme === 'dark' ? 'light' : 'dark'; localStorage.setItem('theme-choice', app.theme); }}>

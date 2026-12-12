@@ -9,8 +9,10 @@
   import ScorePanel from './components/ScorePanel.svelte';
   import ProjectsPanel from './components/ProjectsPanel.svelte';
   import MapView from './components/MapView.svelte';
+  import InsightsDrawer from './components/InsightsDrawer.svelte';
   import SearchPopover from './components/SearchPopover.svelte';
   import ExportMenu from './components/ExportMenu.svelte';
+  import MaxOutDialog from './components/MaxOutDialog.svelte';
   import MethodsDialog from './components/MethodsDialog.svelte';
   import ReportDialog from './components/ReportDialog.svelte';
   import SegmentsDialog from './components/SegmentsDialog.svelte';
@@ -70,11 +72,13 @@
       <ScorePanel />
       <MapView bind:this={map} />
       <ProjectsPanel />
+      <InsightsDrawer />
     </div>
   </div>
   {#if app.searchOpen}<SearchPopover />{/if}
   {#if app.exportOpen}<ExportMenu svg={() => map?.svg()} png={() => map?.png()} />{/if}
   <MethodsDialog />
+  <MaxOutDialog />
   <ReportDialog />
   <SegmentsDialog />
 {/if}

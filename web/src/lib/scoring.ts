@@ -1,3 +1,4 @@
+import { HOT_CUTS } from './constants';
 import type { CatSetting, Data, Scores } from './types';
 
 /** One piece's score in each category (same rule as below), for the segment table: weight x min(hits, max out) / min(max out, layers checked). */
@@ -23,6 +24,7 @@ export function computeScores(
   data: Data,
   cat: Record<string, CatSetting>,
   counts: Record<string, boolean>,
+  view: 'cutoffs' | 'hotspot' = 'cutoffs',
 ): Scores {
   const { seg, categories, layersByCat, config } = data;
   const n = seg.n;
@@ -55,11 +57,24 @@ export function computeScores(
   const share = new Float32Array(n);
   const bin = new Uint8Array(n);
   const lows = config.bin_lows;
+  // hotspot view: thresholds from the ranked scores of the line pieces that score above zero
+  let cut: number[] = [];
+  if (view === 'hotspot') {
+    const v: number[] = [];
+    for (let i = 0; i < n; i++) if (!seg.kind[i] && score[i] > 0) v.push(score[i]);
+    v.sort((a, b) => b - a);
+    cut = HOT_CUTS.map((f) => (v.length ? v[Math.max(0, Math.min(v.length - 1, Math.ceil(f * v.length) - 1))] : Infinity));
+  }
   for (let i = 0; i < n; i++) {
     const s = max ? score[i] / max : 0;
     share[i] = s;
     let b = 0;
-    while (b < lows.length - 1 && s < lows[b]) b++;
+    if (view === 'hotspot') {
+      const x = score[i];
+      b = x <= 0 ? 5 : x >= cut[0] ? 0 : x >= cut[1] ? 1 : x >= cut[2] ? 2 : x >= cut[3] ? 3 : 4;
+    } else {
+      while (b < lows.length - 1 && s < lows[b]) b++;
+    }
     bin[i] = b;
   }
   return { score, share, bin, reach, hit };

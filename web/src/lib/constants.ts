@@ -1,5 +1,8 @@
 export const BIN_NAMES = ['Highest', 'High', 'Medium-high', 'Medium', 'Low', 'No impact'];
 export const BIN_RANGES = ['95% or more of the highest piece score', '85% to 95%', '60% to 85%', '30% to 60%', '1% to 30%', 'Under 1%'];
+/** The optional hotspot view cuts the classes by rank instead: the top 1, next 4, next 10, next 25 percent of the pieces that score above zero. */
+export const HOT_CUTS = [0.01, 0.05, 0.15, 0.4];
+export const HOT_RANGES = ['Top 1% of scored pieces', 'Next 4%', 'Next 10%', 'Next 25%', 'The rest of the scored pieces', 'No counted layer in reach'];
 /** Class colors: a blue-to-yellow ramp, dark end = highest impact; light theme, dark theme. */
 export const RAMP = {
   light: ['#081d58', '#225ea8', '#1d91c0', '#6fc7b4', '#d4e27a', '#c9d1cd'],
@@ -18,6 +21,8 @@ export const MODES: [string, string, string][] = [
 ];
 export const MODE_SHORT: Record<string, string> = { Highway: 'Road', 'Active Transportation': 'Active', Transit: 'Transit' };
 export const RANK_OPTS = ['Highest', 'High or higher', 'Medium-high or higher', 'Medium or higher'];
+export const TOPN_LABELS = ['Top 10', 'Top 25', 'Top 100', 'Top 1,000', 'All'];
+export const TOPN = [10, 25, 100, 1000, Infinity];
 export const FT_PER_MILE = 5280;
 /** Every line piece counts as 0.125 mile (660 ft) in the miles and percents, as in the 2023 app, whatever its real length (the last piece of a line is shorter). */
 export const PIECE_FT = 660;

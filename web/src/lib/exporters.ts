@@ -1,5 +1,5 @@
 import type { Map as MlMap } from 'maplibre-gl';
-import { BASEMAPS, BIN_NAMES, CAT_COL, FT_PER_MILE, MODE_SHORT } from './constants';
+import { BASEMAPS, BIN_NAMES, CAT_COL, FT_PER_MILE, MODE_SHORT, TOPN } from './constants';
 import logoUrl from '../assets/wfrc-white.png';
 import { app } from './app.svelte';
 import { pieceCatScores } from './scoring';
@@ -40,21 +40,45 @@ export function exportPiecesCsv() {
   toast(`Saved ${d.seg.n.toLocaleString()} scored pieces as CSV`);
 }
 
+/** Scored pieces as GeoJSON (WGS84) for ArcGIS Pro or QGIS: the geometry file is fetched once, then the current scores are joined to it. */
+export async function exportPiecesGeoJson() {
+  const d = app.data!, sc = app.scores!;
+  toast('Preparing the GIS file…');
+  let gj: { type: string; features: { type: string; properties: Record<string, unknown>; geometry: unknown }[] };
+  try { gj = await (await fetch(`${import.meta.env.BASE_URL}data/pieces.geojson`)).json(); }
+  catch { toast('Could not load the geometry file. Try again.'); return; }
+  const at = new Map<string, number>();
+  for (let i = 0; i < d.seg.n; i++) at.set(d.seg.id[i], i);
+  const feats = [];
+  for (const f of gj.features) {
+    const i = at.get(String(f.properties.seg_id));
+    if (i === undefined) continue;
+    const pr = d.projects[d.seg.plan[i]];
+    const props: Record<string, unknown> = { seg_id: d.seg.id[i], plan_id: pr.id, project: pr.name, mode: pr.mode, county: pr.county,
+      length_ft: d.seg.kind[i] ? null : Math.round(d.seg.geo[i]), score_pct: Math.round(sc.share[i] * 1000) / 10, class: BIN_NAMES[sc.bin[i]], class_no: sc.bin[i] + 1 };
+    const cs = pieceCatScores(d, app.cat, app.counts, i);
+    d.categories.forEach((c, k) => { props['cat_' + c.category] = Math.round(cs[k] * 100) / 100; });
+    feats.push({ type: 'Feature', properties: props, geometry: f.geometry });
+  }
+  download('rtp-2027-scored-pieces.geojson', JSON.stringify({ type: 'FeatureCollection', name: 'rtp_2027_scored_pieces', features: feats }), 'application/geo+json');
+  toast(`Saved ${feats.length.toLocaleString()} scored pieces as GeoJSON`);
+}
+
 /**
  * The ranking as a table: every ranked project (in the chosen mode and classes) with the counted miles of line that have a checked layer of
  * each category within that category's search distance. The two lines above the rows repeat the weights and distances in force.
  */
 export function reportTable() {
   const d = app.data!, nc = d.categories.length, mi = (ft: number) => Math.round((ft / FT_PER_MILE) * 1000) / 1000;
-  const head = ['Rank', 'Plan ID', 'Project', 'Mode', 'County', 'Counted miles', ...d.categories.map((c) => c.name)];
+  const head = ['Rank', 'Plan ID', 'Project', 'From', 'To', 'Mode', 'County', 'Cost ($)', 'Counted miles', ...d.categories.map((c) => c.name)];
   const settings = [
-    ['', '', '', '', '', 'Weight', ...d.categories.map((c) => String(app.cat[c.category].weight))],
-    ['', '', '', '', '', 'Search distance (ft)', ...d.categories.map((c) => String(app.cat[c.category].buffer))],
-    ['', '', '', '', '', 'Max out', ...d.categories.map((c) => String(app.cat[c.category].maxout))],
+    ['', '', '', '', '', '', '', '', 'Weight', ...d.categories.map((c) => String(app.cat[c.category].weight))],
+    ['', '', '', '', '', '', '', '', 'Search distance (ft)', ...d.categories.map((c) => String(app.cat[c.category].buffer))],
+    ['', '', '', '', '', '', '', '', 'Max out', ...d.categories.map((c) => String(app.cat[c.category].maxout))],
   ];
-  const rows = app.ranking.all.map((r, k) => {
+  const rows = app.ranking.all.slice(0, TOPN[app.reportN]).map((r, k) => {
     const p = d.projects[r.p];
-    return [k + 1, p.id, p.name, MODE_SHORT[p.mode] ?? p.mode, p.county, p.miles ? mi(r.tot) : 'point',
+    return [k + 1, p.id, p.name, p.from, p.to, MODE_SHORT[p.mode] ?? p.mode, p.county, p.cost ?? '', p.miles ? mi(r.tot) : 'point',
       ...d.categories.map((_, c) => { const v = app.catFeet[r.p * nc + c]; return v > 0 ? mi(v) : ''; })];
   });
   return { head, settings, rows };

@@ -2,6 +2,7 @@
   import { app } from '../lib/app.svelte';
   import { BIN_NAMES, MODE_SHORT } from '../lib/constants';
   import Icon from './Icon.svelte';
+  import { fromTo, money } from '../lib/format';
 
   const d = app.data!;
   const fmt = (x: number, dd = 1) => x.toLocaleString('en-US', { minimumFractionDigits: dd, maximumFractionDigits: dd });
@@ -10,6 +11,26 @@
   let bins = $derived(Array.from({ length: 6 }, (_, b) => app.projBin[p * 6 + b]));
   let tot = $derived(bins.reduce((a, b) => a + b, 0));
   let top3 = $derived(bins[0] + bins[1] + bins[2]);
+
+  /** the whole project: per category the share of its pieces with a counted layer in reach, and the nearest feature of each layer */
+  let why = $derived.by(() => {
+    const sc = app.scores;
+    if (!sc) return null;
+    let n = 0;
+    const hits: Record<string, number> = {}, near: Record<string, number> = {};
+    for (const c of d.categories) hits[c.category] = 0;
+    for (const l of d.layers) near[l.layer] = -1;
+    for (let i = 0; i < d.seg.n; i++) {
+      if (d.seg.plan[i] !== p) continue;
+      n++;
+      for (const c of d.categories) if (sc.hit[c.category][i]) hits[c.category]++;
+      for (const l of d.layers) { const v = d.seg.d[l.layer][i]; if (v >= 0 && (near[l.layer] < 0 || v < near[l.layer])) near[l.layer] = v; }
+    }
+    const cats = d.categories.map((c) => ({ name: c.name, key: c.category, share: n ? hits[c.category] / n : 0, w: app.cat[c.category].weight }));
+    const layers = d.layers.filter((l) => near[l.layer] >= 0).map((l) => ({ name: l.name, ft: near[l.layer], ok: app.counts[l.layer] && near[l.layer] < app.cat[l.category].buffer }))
+      .sort((a, b) => a.ft - b.ft).slice(0, 8);
+    return { cats, layers };
+  });
 
   /** the selected piece: per category, how many layers count and which are nearest */
   let piece = $derived.by(() => {
@@ -30,7 +51,7 @@
 <div class="pdetail">
   <div class="pin">
   <button class="btn-line back" onclick={() => app.clearSelection()}><Icon name="back" size={16} />All projects</button>
-  <div class="dh"><h3>{pr.name}</h3></div>
+  <div class="dh"><h3>{pr.name}</h3>{#if fromTo(pr)}<p class="ftl">{fromTo(pr)}</p>{/if}</div>
   <div class="dsec">
     <div class="thead"><span>Length by class</span><b>{tot ? fmt((top3 / tot) * 100, 0) : 0}% in the top three</b></div>
     <div class="sbar">{#each app.palette as c, b}{@const w = tot ? (bins[b] / tot) * 100 : 0}{#if w > 0}<span style="flex:{w} 1 0;background:{c}"></span>{/if}{/each}</div>
@@ -42,6 +63,8 @@
     <span class="chip">{MODE_SHORT[pr.mode] ?? pr.mode}</span>
     {#if pr.county}<span class="chip">{pr.county}</span>{/if}
     {#if pr.phase}<span class="chip">Phase {pr.phase}</span>{/if}
+    {#if pr.cost}<span class="chip" data-tip="Project cost from the RTP project list">{money(pr.cost)}</span>{/if}
+    {#if pr.improvement}<span class="chip">{pr.improvement}</span>{/if}
   </div>
   <div class="hero"><b>{pr.miles ? fmt(pr.miles, 1) : '1'}</b><small>{pr.miles ? 'miles of line' : 'point project'}</small></div>
   {#if piece}
@@ -57,8 +80,21 @@
         </div>
       {/each}
     </div>
-  {:else}
-    <div class="dnote"><Icon name="cursor" /><span>Select a piece of the project on the map to see which layers drive its score.</span></div>
+  {:else if why}
+    <div class="dsec">
+      <div class="thead"><span>Why this score <button class="help" aria-label="What the bars show" data-tip="Each bar is the share of this project's pieces that have a counted layer of the category within its search distance. Select a piece on the map to see exactly which layers drive its score.">?</button></span></div>
+      {#each why.cats as r}
+        <div class="crow" class:zero={!r.share}>
+          <div class="l"><b>{r.name}</b><span>{Math.round(r.share * 100)}%{r.w === 0 ? ', weight 0' : ''}</span></div>
+          <span class="tr"><span class="fl" style="width:{r.share * 100}%"></span></span>
+        </div>
+      {/each}
+    </div>
+    <div class="dsec">
+      <div class="thead"><span>Nearest features</span></div>
+      <ul class="nearl">{#each why.layers as l}<li class:no={!l.ok}><span>{l.name}</span><b>{l.ft === 0 ? 'touches' : l.ft.toLocaleString() + ' ft'}</b></li>{/each}</ul>
+      <p class="dnote2">Shortest distance from any piece of the project. Struck-through layers are outside the search distance or switched off.</p>
+    </div>
   {/if}
   <div class="dfoot"><button class="btn-line" onclick={() => app.zoomTo(p)}><Icon name="pin" size={16} />Zoom to project</button>
     <button class="btn-line" onclick={() => (app.segTableOpen = true)} data-tip="Every piece of this project with its score in each category"><Icon name="table" size={16} />Segment table</button></div>

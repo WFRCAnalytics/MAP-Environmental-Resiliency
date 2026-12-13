@@ -29,6 +29,7 @@ Secrets are in `.env` (never commit, never print): `ARCGIS_USERNAME`, `ARCGIS_PA
 | Path | Role |
 |---|---|
 | `sources.yml` | **What to download and where it came from.** Layers, Census tables, offline `raw:` inputs, `unresolved:` items. No analysis rules. |
+| `IDEAS.md` | Researched but unbuilt ideas (distance decay, future layers). Read before proposing them again. |
 | `SOURCES.md` | Human table of the needed layers: 2023 item, current source, status. Update with `sources.yml`. |
 | `0_fetch.qmd` | Downloads inputs whole into `data/remote/`, checks them, builds `data/raw/` inputs. |
 | `1_prepare.qmd` | Community Focus Areas rebuild, layer filters (`LAYER_FILTERS`), 34 prepared layers in `data/temp/layers/`, RTP projects and 0.125-mile scoring features (`data/temp/rtp_projects.parquet`, `rtp_segments.parquet`). |

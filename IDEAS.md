@@ -58,7 +58,8 @@ show how far the top 25 moves); (3) make decay the default (changes every publis
 
 **Open questions.** Replace or sit beside the step? One reach for all or per category? Is the explainability cost acceptable for RTP readers?
 
-## 2. Future layers
+## 2. Original sources and future layers
 
-The earlier research on layers to add was not found in this repository or in the session history when this file was written. Paste or
-re-send it and it goes here.
+The review of original publishers for each layer (EPA NPL boundaries, Army Corps FUDS/MMRP polygons, DEQ-owned layers, layers with no better
+original, the open question on the AGENTS.md "prefer UGRC" rule) is in `SOURCES.md`, section "Original-source review (2026-12-12)".
+Open decisions there: adopt EPA NPL boundaries, adopt Army Corps FUDS polygons (and MMRP), keep UGRC mirrors where no better original exists.

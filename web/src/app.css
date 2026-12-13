@@ -653,8 +653,9 @@ button.plr:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
 .wmix{padding:0 22px 14px}
 .wmix-h{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:6px;font-size:14px}
 .wmix-h span{font-size:12px;color:var(--muted)}
-.wmix-bar{display:flex;gap:2px;height:12px;border-radius:6px;overflow:hidden;background:var(--surface-2)}
-.wmix-bar i{display:block;min-width:2px}
+.wmix-bar{display:flex;gap:2px;height:34px;border-radius:9px;overflow:hidden;background:var(--surface-2)}
+.wmix-bar i{display:flex;align-items:center;justify-content:center;min-width:2px;cursor:default;transition:opacity .12s}
+.wmix-bar i.dim{opacity:.28}
 .wcols{display:flex;align-items:center;gap:4px;padding:10px 10px 6px 22px;font-size:12px;color:var(--muted)}
 .wcols>span:first-child{flex:1;min-width:0}
 .wc-d{width:54px;text-align:center;margin-right:24px}
@@ -674,7 +675,7 @@ button.plr:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
 .wopen[aria-expanded=true]{color:var(--text)}
 .wopen[aria-expanded=true] svg{transform:rotate(180deg)}
 .wr.wr-on .wopen{background:var(--surface-2)}
-.wr.wr-on .wbar{box-shadow:inset 0 0 0 2px var(--text)}
+.wr.wr-on .wbar,.wr.wr-hi .wbar{box-shadow:inset 0 0 0 2px var(--text)}
 .wmain{position:relative;flex:1;min-width:0;display:flex;align-items:center;gap:7px;height:100%}
 .wmain:focus-visible{outline:2px solid var(--focus);outline-offset:-2px;border-radius:10px}
 .wname{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:600 13.5px var(--f)}

@@ -14,6 +14,8 @@ export class App {
   counts = $state<Record<string, boolean>>({});     // layer counts in the score
   /** category whose detail card is open (weight, distance, max out, layers) */
   detailCat = $state<string | null>(null);
+  /** category under the pointer in the weight mix or the list: the other one lights up too */
+  hoverCat = $state<string | null>(null);
 
   // map settings
   shown = $state<Record<string, boolean>>({});      // layer drawn on the map

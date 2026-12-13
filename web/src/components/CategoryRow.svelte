@@ -38,7 +38,9 @@
   }
 </script>
 
-<li class="wr" class:wr-on={sel} style="--cc:{CAT_COL[c.category]}">
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+<li class="wr" class:wr-on={sel} class:wr-hi={app.hoverCat === c.category} style="--cc:{CAT_COL[c.category]}"
+    onpointerenter={() => (app.hoverCat = c.category)} onpointerleave={() => (app.hoverCat = null)}>
   <!-- the keyboard path is the slider inside (arrows set the weight, Enter opens the card); the pointer drag is an extra on the whole row -->
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="wbar" bind:this={bar} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}>

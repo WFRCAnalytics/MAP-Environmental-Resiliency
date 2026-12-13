@@ -1,6 +1,6 @@
 <script lang="ts">
   import { app } from '../lib/app.svelte';
-  import { CAT_COL } from '../lib/constants';
+  import { CAT_COL, catInk } from '../lib/constants';
   import Icon from './Icon.svelte';
   import CategoryRow from './CategoryRow.svelte';
   import Distance from './Distance.svelte';
@@ -24,9 +24,16 @@
   </div>
   <div class="wmix">
     <div class="wmix-h"><b>Weight mix</b><span>share of the total weight</span></div>
-    <div class="wmix-bar" role="img" aria-label="Share of the total weight by category">
+    <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+    <div class="wmix-bar" role="img" aria-label="Share of the total weight by category" onpointerleave={() => (app.hoverCat = null)}>
       {#each d.categories as c (c.category)}{@const w = app.cat[c.category].weight}
-        {#if w > 0}<i style="flex:{w};background:{CAT_COL[c.category]}" title="{c.name}: {w} of {total} ({Math.round((w / total) * 100)}%)"></i>{/if}
+        {#if w > 0}
+          <!-- svelte-ignore a11y_no_static_element_interactions -->
+          <i class:dim={app.hoverCat && app.hoverCat !== c.category} style="flex:{w};background:{CAT_COL[c.category]};color:{catInk(CAT_COL[c.category])}"
+             data-tip="{c.name}: weight {w} of {total}, {Math.round((w / total) * 100)}% of the total" onpointerenter={() => (app.hoverCat = c.category)}>
+            {#if w / total >= 0.08}<Icon name={c.category} size={18} />{/if}
+          </i>
+        {/if}
       {/each}
     </div>
   </div>

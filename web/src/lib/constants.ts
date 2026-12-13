@@ -16,10 +16,24 @@ export const RAMP = {
 /** Line width of each class relative to the base width: the higher the class, the thicker the line (the map and the SVG export use the same factors). */
 export const WIDTH_BY_CLASS = [1.9, 1.65, 1.4, 1.15, 0.95, 0.8];
 /** Color of each category's layers on the map. */
+/** Category colors: ColorBrewer "Paired" (10 of its 12 classes), paired by theme: water (FP, HY), green (OS, HW), hazards (HM, GH),
+ *  earth (SS, AF), people (CH, EJ). Light shades carry a dark icon, dark shades a white one (`catInk`). */
 export const CAT_COL: Record<string, string> = {
-  AF: '#b59a2a', CH: '#b9785a', EJ: '#b9568f', FP: '#3f86c9', GH: '#c75b45',
-  HW: '#5da64f', HM: '#8e62bd', HY: '#2da8b5', OS: '#a39a3c', SS: '#9a7a3c',
+  AF: '#ff7f00', CH: '#cab2d6', EJ: '#6a3d9a', FP: '#a6cee3', GH: '#e31a1c',
+  HW: '#33a02c', HM: '#fb9a99', HY: '#1f78b4', OS: '#b2df8a', SS: '#fdbf6f',
 };
+/** short names for the weight rows (the full names are in categories.json) */
+export const CAT_SHORT: Record<string, string> = {
+  AF: 'Agriculture', CH: 'Cultural and historic', EJ: 'Environmental justice', FP: 'Floodplains', GH: 'Geological hazards',
+  HM: 'Hazardous materials', HW: 'Habitat and wildlife', HY: 'Hydrological', OS: 'Open space and parks', SS: 'Steep slopes',
+};
+function lum(h: string) {
+  const f = (v: number) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+  const [r, g, b] = [1, 3, 5].map((i) => f(parseInt(h.slice(i, i + 2), 16) / 255));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+/** icon color on a category color: white or dark text, whichever has the higher contrast */
+export const catInk = (hex: string) => (1.05 / (lum(hex) + 0.05) >= (lum(hex) + 0.05) / (lum('#14232e') + 0.05) ? '#ffffff' : '#14232e');
 export const MODES: [string, string, string][] = [
   ['All', 'All', 'all'],
   ['Highway', 'Roads', 'road'],

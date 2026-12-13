@@ -24,5 +24,6 @@ export interface Data {
   segIndex: Map<string, number>;
   layersByCat: Record<string, string[]>; layerName: Record<string, string>; layerCat: Record<string, string>;
 }
-export interface CatSetting { weight: number; maxout: number; buffer: number }
+/** `own`: the category has its own search distance; otherwise it follows the all-categories one */
+export interface CatSetting { weight: number; maxout: number; buffer: number; own?: boolean }
 export interface Scores { score: Float32Array; share: Float32Array; bin: Uint8Array; reach: Record<string, number>; /** per category: 1 when a checked layer of it is within the category's search distance */ hit: Record<string, Uint8Array> }

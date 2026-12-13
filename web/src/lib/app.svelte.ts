@@ -12,7 +12,8 @@ export class App {
   buffer = $state(100);
   cat = $state<Record<string, CatSetting>>({});
   counts = $state<Record<string, boolean>>({});     // layer counts in the score
-  openCats = $state<Record<string, boolean>>({});   // category expanded in the panel
+  /** category whose detail card is open (weight, distance, max out, layers) */
+  detailCat = $state<string | null>(null);
 
   // map settings
   shown = $state<Record<string, boolean>>({});      // layer drawn on the map
@@ -83,8 +84,9 @@ export class App {
       const s = this.cat[c.category];
       if (s.weight !== c.default_weight) n++;
       if (s.maxout !== c.default_max_out) n++;
-      if (s.buffer !== d.config.default_buffer_ft) n++;
+      if (s.own) n++;
     }
+    if (this.buffer !== d.config.default_buffer_ft) n++;
     for (const l of d.layers) if (!this.counts[l.layer]) n++;
     return n;
   });
@@ -223,11 +225,16 @@ export class App {
 
   resetScore() {
     const d = this.data!;
-    for (const c of d.categories) this.cat[c.category] = { weight: c.default_weight, maxout: c.default_max_out, buffer: d.config.default_buffer_ft };
+    for (const c of d.categories) this.cat[c.category] = { weight: c.default_weight, maxout: c.default_max_out, buffer: d.config.default_buffer_ft, own: false };
     for (const l of d.layers) this.counts[l.layer] = true;
     this.buffer = d.config.default_buffer_ft;
   }
-  setBuffer(ft: number) { this.buffer = ft; for (const k in this.cat) this.cat[k].buffer = ft; }
+  /** the all-categories distance: categories with their own distance keep it */
+  setBuffer(ft: number) { this.buffer = ft; for (const k in this.cat) if (!this.cat[k].own) this.cat[k].buffer = ft; }
+  /** a category's own distance */
+  setCatBuffer(cat: string, ft: number) { this.cat[cat].buffer = ft; this.cat[cat].own = true; }
+  /** back to following the all-categories distance */
+  followBuffer(cat: string) { this.cat[cat].buffer = this.buffer; this.cat[cat].own = false; }
   setAllShown(on: boolean) { for (const l of this.data!.layers) this.shown[l.layer] = on; }
 
   miles(ft: number) { return ft / FT_PER_MILE; }

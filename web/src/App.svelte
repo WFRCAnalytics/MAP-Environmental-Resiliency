@@ -7,6 +7,7 @@
   import Loading from './components/Loading.svelte';
   import Nav from './components/Nav.svelte';
   import ScorePanel from './components/ScorePanel.svelte';
+  import CategoryDetail from './components/CategoryDetail.svelte';
   import ProjectsPanel from './components/ProjectsPanel.svelte';
   import MapView from './components/MapView.svelte';
   import InsightsDrawer from './components/InsightsDrawer.svelte';
@@ -70,6 +71,7 @@
     <Nav />
     <div class="screen">
       <ScorePanel />
+      <CategoryDetail />
       <MapView bind:this={map} />
       <ProjectsPanel />
       <InsightsDrawer />

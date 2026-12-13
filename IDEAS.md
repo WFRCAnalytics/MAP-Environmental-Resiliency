@@ -58,8 +58,26 @@ show how far the top 25 moves); (3) make decay the default (changes every publis
 
 **Open questions.** Replace or sit beside the step? One reach for all or per category? Is the explainability cost acceptable for RTP readers?
 
-## 2. Original sources and future layers
+## 2. Original sources for each layer (review of 2026-12-12)
 
-The review of original publishers for each layer (EPA NPL boundaries, Army Corps FUDS/MMRP polygons, DEQ-owned layers, layers with no better
-original, the open question on the AGENTS.md "prefer UGRC" rule) is in `SOURCES.md`, section "Original-source review (2026-12-12)".
-Open decisions there: adopt EPA NPL boundaries, adopt Army Corps FUDS polygons (and MMRP), keep UGRC mirrors where no better original exists.
+Rule: every layer except Steep Slopes and Public Access Properties should come from its original publisher; keep the mirror as a commented backup. Checked against DEQ's, EPA's and the Army Corps' ArcGIS services.
+
+**Done:** ICBZ now comes from Utah DEQ (`Utah_DEQ_Environmental_Covenants`, 126 polygons, same as the UGRC copy).
+
+**Original found, not adopted yet (the data differ, so scores would change; decide first):**
+- NPRL: EPA `FAC_Superfund_Site_Boundaries_EPA_Public` (services.arcgis.com/cJ9YHowT8TU7DUyn), 26 Utah site boundary polygons. UGRC has 26 points.
+- FUDS: Army Corps `FUDS_Data` FeatureServer layer 4 (services7.arcgis.com/n1YM8pTrFmm7L4hs), 17 Utah property polygons, edited 2026-07. UGRC has 61 points, so the meaning of the layer would change.
+- MMRP: Corps layer 3 "FUDS Munitions Response Site" is a candidate. The UGRC mirror is the DEQ list; not compared.
+
+**No better original found (keep the UGRC mirror, note the owner):**
+- BFWT, BFNT, VCUP: owner is Utah DEQ Division of Environmental Response and Remediation; no DEQ-hosted copy exists.
+- SFST (CERCLIS list): no DEQ service. EPA `FAC_Superfund_Site_Feature_Locations_EPA_Public` has 375 Utah features, a different list.
+- TXRI: DEQ's `TRI` service has only 2 features (UGRC 461). EPA TRI is the federal original; endpoint not located.
+- UHDS: owner is probably the Utah State Historic Preservation Office; no download found, only its interactive map.
+- LCPK: UGRC compiles it from local governments; no single owner.
+
+The `AGENTS.md` rule "Prefer UGRC when it publishes a layer" conflicts with this; change it once decided.
+
+## 3. Future layers
+
+No other layer research is recorded yet.

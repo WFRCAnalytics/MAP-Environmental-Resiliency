@@ -190,9 +190,10 @@ svg.i{flex:none}
 .dh .x:hover{background:var(--surface-2);color:var(--text)}
 .dh .x:focus-visible{outline:2px solid var(--focus)}
 .chips{display:flex;flex-wrap:wrap;gap:5px;padding:6px 16px 0}
-.back{margin:16px 22px 0}
+/* project view, top row: back on the left, the two actions on the right, one height, edges on the panel's 22 px text margin */
+.ptop{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:16px 22px 0}.pacts{display:flex;gap:6px}
 .pdetail .dh{padding:12px 22px 4px}.pdetail .chips,.pdetail .hero,.pdetail .dnote,.pdetail .dsec{margin-left:0;margin-right:0}
-.pdetail .chips{padding:6px 22px 0}.pdetail .hero{padding:12px 22px 2px}.pdetail .dsec{margin:12px 22px 0}.pdetail .dnote{margin:10px 22px 0}.pdetail .dfoot{padding:12px 22px 18px}
+.pdetail .chips{padding:6px 22px 0}.pdetail .hero{padding:12px 22px 2px}.pdetail .dsec{margin:12px 22px 0}.pdetail .dnote{margin:10px 22px 0}
 .hero{display:flex;align-items:baseline;gap:10px;padding:12px 16px 2px}
 .hero b{font:800 32px/1 var(--f);letter-spacing:-.02em}
 .hero small{font-size:13px;color:var(--muted)}
@@ -213,7 +214,6 @@ svg.i{flex:none}
 .crow .near s{text-decoration:none;opacity:.55}
 .dnote{display:flex;gap:10px;align-items:flex-start;color:var(--muted);font-size:13.5px;margin:10px 16px 0;padding:10px 12px;background:var(--surface-2);border-radius:10px}
 .dnote svg{font-size:17px;margin-top:2px}
-.dfoot{display:flex;gap:8px;padding:12px 16px 14px}
 
 .dtip{position:fixed;z-index:80;pointer-events:none;background:var(--surface);border:1px solid var(--border);border-radius:8px;box-shadow:var(--shadow);padding:8px 11px 9px;font:400 12px/1.35 var(--f);color:var(--muted);max-width:300px;min-width:96px;width:max-content}
 .dtip::before{content:"";position:absolute;top:-6px;left:calc(var(--nx,19px) - 4.5px);width:9px;height:9px;background:var(--surface);border-left:1px solid var(--border);border-top:1px solid var(--border);transform:rotate(45deg)}
@@ -481,8 +481,7 @@ dialog::backdrop{backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px)}
 .rep-wrap .rowbtn{all:unset;cursor:pointer;font-weight:700;border-radius:4px}
 .rep-wrap .rowbtn:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .rep-wrap .cls{display:inline-block;min-width:54px;padding:2px 8px;border-radius:6px;font-weight:700;text-align:right;box-shadow:0 0 0 1px var(--border)}
-.pdetail .dfoot{display:flex;gap:8px;flex-wrap:wrap}
-.pdetail .dfoot .btn-line{padding:0 9px;gap:5px;font-size:13px;flex:1 1 auto;justify-content:center}
+.pdetail .scroll{padding-bottom:18px}
 
 /* panels: the controls stay put (.pin), the list or settings scroll under them (.scroll) */
 .panel{overflow:hidden}

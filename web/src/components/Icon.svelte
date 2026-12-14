@@ -36,9 +36,10 @@
   import Droplets from '@lucide/svelte/icons/droplets';
   import Trees from '@lucide/svelte/icons/trees';
   import Mountain from '@lucide/svelte/icons/mountain';
+  import Focus from '@lucide/svelte/icons/focus';
 
   const ICONS: Record<string, Component<any>> = {
-    chev: ChevronRight, back: ChevronLeft, eye: Eye, 'eye-off': EyeOff, reset: RotateCcw, sun: Sun, moon: Moon, pin: MapPin,
+    chev: ChevronRight, back: ChevronLeft, eye: Eye, 'eye-off': EyeOff, reset: RotateCcw, sun: Sun, moon: Moon, pin: MapPin, focus: Focus,
     cursor: MousePointer2, all: LayoutGrid, grid: LayoutGrid, road: Road, bus: Bus, bike: Bike, search: Search, info: Info,
     download: Download, image: Image, file: FileText, chart: ChartColumn, layers: Layers, check: Check, table: Table, down: ChevronDown, copy: Copy, x: X,
     // one per category (CategoryRow, report headers)

@@ -51,7 +51,13 @@
 
 <div class="pdetail">
   <div class="pin">
-  <button class="btn-line back" onclick={() => app.clearSelection()}><Icon name="back" size={16} />All projects</button>
+  <div class="ptop">
+    <button class="btn-line" onclick={() => app.clearSelection()}><Icon name="back" size={16} />All projects</button>
+    <div class="pacts">
+      <button class="btn-line" aria-label="Zoom to project" data-tip="Zoom the map to this project" onclick={() => app.zoomTo(p)}><Icon name="focus" size={16} />Zoom</button>
+      <button class="btn-line" data-tip="Segment table: every piece of this project with its score in each category" onclick={() => (app.segTableOpen = true)}><Icon name="table" size={16} />Segments</button>
+    </div>
+  </div>
   <div class="dh"><h3>{pr.name}</h3>{#if fromTo(pr)}<p class="ftl">{fromTo(pr)}</p>{/if}</div>
   <div class="dsec">
     <div class="thead"><span>Length by class</span><b>{tot ? fmt((top3 / tot) * 100, 0) : 0}% in the top three</b></div>
@@ -100,7 +106,5 @@
       <p class="dnote2">Shortest distance from any piece of the project. Struck-through layers are outside the search distance or switched off.</p>
     </div>
   {/if}
-  <div class="dfoot"><button class="btn-line" onclick={() => app.zoomTo(p)}><Icon name="pin" size={16} />Zoom to project</button>
-    <button class="btn-line" onclick={() => (app.segTableOpen = true)} data-tip="Every piece of this project with its score in each category"><Icon name="table" size={16} />Segment table</button></div>
   </div>
 </div>

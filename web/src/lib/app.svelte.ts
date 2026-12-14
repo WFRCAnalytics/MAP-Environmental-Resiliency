@@ -21,8 +21,8 @@ export class App {
   shown = $state<Record<string, boolean>>({});      // layer drawn on the map
   opacity = $state<Record<string, number>>({});
   hiddenBins = $state<Record<number, boolean>>({});
-  /** class cut-offs: the 2023 ones (percent of the highest piece, the default) or the optional hotspot view (rank of the piece) */
-  classView = $state<'cutoffs' | 'hotspot'>('cutoffs');
+  /** class cut-offs: the hotspot view (rank of the piece, the default) or the 2023 ones (percent of the highest piece) */
+  classView = $state<'cutoffs' | 'hotspot'>('hotspot');
 
   // projects panel
   mode = $state('All');

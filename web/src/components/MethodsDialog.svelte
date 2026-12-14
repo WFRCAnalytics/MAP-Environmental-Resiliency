@@ -15,7 +15,8 @@
     <ul>
       <li>Category score: layers that count (at most the category's max out) divided by the smaller of the max out and the layers checked, times the category weight.</li>
       <li>Piece score: the sum of the category scores, shown as a percent of the highest piece score.</li>
-      <li>Classes: Highest 95% or more, High 85%, Medium-high 60%, Medium 30%, Low 1%, No impact below that.</li>
+      <li>Classes, Hotspots view (the default): by rank among the pieces that score above zero. Highest is the top 1%, High the next 4%, Medium-high the next 10%, Medium the next 25%, Low the rest; No impact scores zero.</li>
+      <li>Classes, 2023 cut-offs view: by percent of the highest piece score. Highest 95% or more, High 85%, Medium-high 60%, Medium 30%, Low 1%, No impact below that. Switch views below the map.</li>
     </ul>
     <h3>Ranking and report</h3>
     <p>Projects are ranked by the miles of line in the classes you choose, or by the share of their own length in those classes. The full report lists every ranked project with the miles that have a checked layer of each category within that category's search distance.</p>

@@ -39,7 +39,7 @@
 
   const ICONS: Record<string, Component<any>> = {
     chev: ChevronRight, back: ChevronLeft, eye: Eye, 'eye-off': EyeOff, reset: RotateCcw, sun: Sun, moon: Moon, pin: MapPin,
-    cursor: MousePointer2, all: LayoutGrid, road: Road, bus: Bus, bike: Bike, search: Search, info: Info,
+    cursor: MousePointer2, all: LayoutGrid, grid: LayoutGrid, road: Road, bus: Bus, bike: Bike, search: Search, info: Info,
     download: Download, image: Image, file: FileText, chart: ChartColumn, layers: Layers, check: Check, table: Table, down: ChevronDown, copy: Copy, x: X,
     // one per category (CategoryRow, report headers)
     AF: Wheat, CH: Landmark, EJ: Users, FP: Waves, GH: Activity, HM: Biohazard, HY: Droplets, HW: Bird, OS: Trees, SS: Mountain,

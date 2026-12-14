@@ -24,8 +24,8 @@
 <svelte:window onkeydown={(e) => e.key === 'Escape' && (open = false)} />
 
 <div class="bm">
-  <button class="bm-btn" aria-haspopup="true" aria-expanded={open} aria-label="Basemap: {current.name}" onclick={() => (open = !open)}>
-    <Icon name="layers" size={17} /><span>{current.name}</span>
+  <button class="bm-btn" aria-haspopup="true" aria-expanded={open} aria-label="Basemap: {current.name}" title="Basemap: {current.name}" onclick={() => (open = !open)}>
+    <Icon name="grid" size={18} />
   </button>
   {#if open}
     <div class="scrim" role="presentation" onclick={() => (open = false)}></div>

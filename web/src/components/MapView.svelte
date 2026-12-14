@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, mount, unmount } from 'svelte';
   import * as maplibregl from 'maplibre-gl';
   import { basemapStyle } from '../lib/basemaps';
   import { Protocol } from 'pmtiles';
@@ -53,6 +53,19 @@
     onRemove() { this.el?.remove(); }
   }
 
+  /** The basemap picker as a control, so it stacks under the zoom-to-all button with the same spacing. */
+  class BasemapControl implements maplibregl.IControl {
+    el?: HTMLDivElement;
+    picker?: Record<string, any>;
+    onAdd() {
+      const el = document.createElement('div');
+      el.className = 'maplibregl-ctrl bm';
+      this.picker = mount(BasemapPicker, { target: el });
+      this.el = el; return el;
+    }
+    onRemove() { if (this.picker) unmount(this.picker); this.el?.remove(); }
+  }
+
   export function svg() { return exportMapSvg(map); }
   export function png() { return exportMapPng(map); }
 
@@ -81,6 +94,7 @@
     if (import.meta.env.DEV) (window as any).__map = map;   // lets tests reach the map
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
     map.addControl(new ZoomAllControl(() => map.fitBounds(extent, { padding: { top: 50, bottom: 150, left: 40, right: 40 }, duration: 600 })), 'top-right');
+    map.addControl(new BasemapControl(), 'top-right');
     map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-right');
     map.addControl(new maplibregl.ScaleControl({ unit: 'imperial' }), 'bottom-left');
     // keep the corner controls just above the class panel, whatever its height
@@ -324,7 +338,6 @@
 <main class="mapbox">
   <div bind:this={el} id="map" role="application" aria-label="Map of scored projects"></div>
   {#if loading}<div id="status">Loading map</div>{/if}
-  <BasemapPicker />
   {#if app.probe && !app.probe.hit}<FeatureCard {...pos} />{/if}
   <ClassDock />
 </main>

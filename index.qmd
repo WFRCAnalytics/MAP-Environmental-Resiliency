@@ -10,7 +10,7 @@ For the 2027 Regional Transportation Plan (RTP) we measure how close each road, 
 transportation project comes to a set of environmental and social features, grouped into ten categories
 (agricultural land, cultural and historic resources, environmental justice, floodplains, geological hazards,
 habitat and wildlife, hazardous materials, hydrology, open space and steep slopes). The web map lets a
-user choose buffer distances, category weights and layers, and then ranks projects by their combined score.
+user choose search distances, category weights and layers, and then ranks projects by their combined score.
 This repository holds both the analysis (these notebooks) and the map (`web/`).
 
 This analysis replaces the 2023 version, which is kept in git under the tag `legacy-2023`.
@@ -18,42 +18,55 @@ This analysis replaces the 2023 version, which is kept in git under the tag `leg
 ## How it works
 
 ```{mermaid}
-flowchart LR
-    subgraph IN["Inputs, recorded in sources.yml"]
-        A1["ArcGIS REST layers<br/>40 layers: RTP projects +<br/>environmental features"]
+%%| echo: false
+flowchart TB
+    subgraph IN["Inputs"]
+        A1["ArcGIS REST services<br/>6 RTP project layers,<br/>33 environmental layers,<br/>block groups, counties"]
         A2["Census API<br/>ACS poverty and race tables"]
         A3["data/raw/<br/>offline files (tracked)"]
     end
 
-    subgraph NB["Quarto notebooks: Python + DuckDB"]
+    subgraph NB["Notebooks"]
         N0["<b>0_fetch</b><br/>download whole layers<br/>EPSG:26912 GeoParquet"]
-        N1["<b>1_prepare</b><br/>Community Focus Areas<br/>layer filters, project segments"]
-        N2["<b>2_distance</b><br/>distance from every segment<br/>to every layer"]
-        N3["<b>3_export</b><br/>compact Parquet<br/>for the web map"]
+        N1["<b>1_prepare</b><br/>Community Focus Areas,<br/>34 analysis layers,<br/>0.125-mile project pieces"]
+        N2["<b>2_distance</b><br/>distance from every piece<br/>to every layer, up to 1 mile"]
+        N3["<b>3_export</b><br/>files for the web map"]
     end
 
     C1[("data/remote/<br/>untouched copies")]
-    C2[("data/temp/<br/>prepared layers")]
+    C2[("data/temp/<br/>layers, pieces,<br/>distances")]
+    D[("web/public/data/ (tracked)<br/>Parquet: projects, pieces<br/>PMTiles: pieces, layers<br/>JSON, GeoJSON")]
 
-    subgraph WEB["Web map: Svelte 5"]
-        W1["Scoring in the browser<br/>Parquet read into typed arrays:<br/>buffers, weights, layers"]
-        W2["MapLibre map<br/>ranked projects"]
+    subgraph WEB["Web map"]
+        W1["Scoring in the browser<br/>weights, search distances,<br/>max out, layers"]
+        W2["MapLibre map<br/>basemaps, layers,<br/>attributes on click"]
+        W3["Ranking, project detail,<br/>report, insights"]
+        W4["Exports<br/>SVG, PNG, CSV, GeoJSON"]
     end
-    GH["GitHub Pages<br/>deployed from dev"]
+    GH["GitHub Pages<br/>built by GitHub Actions from dev"]
 
     A1 --> N0
     A2 --> N0
-    N0 --> C1 --> N1
     A3 --> N1
-    N1 --> C2 --> N2 --> N3 --> W1 --> W2 --> GH
+    N0 --> C1 --> N1 --> C2
+    C2 --> N2 --> C2
+    C2 --> N3 --> D
+    D --> W1
+    D --> W2
+    W1 --> W2
+    W1 --> W3
+    W2 --> W4
+    W3 --> W4
+    WEB --> GH
 
-    classDef done fill:#dbeafe,stroke:#1e5b8a,color:#10313f
-    classDef todo fill:#f4f4f4,stroke:#888,stroke-dasharray:5 5,color:#555
-    class A1,A2,A3,N0,N1,N2,N3,C1,C2,W1,W2 done
-    class GH todo
+    classDef box fill:#dbeafe,stroke:#1e5b8a,color:#10313f
+    class A1,A2,A3,N0,N1,N2,N3,C1,C2,D,W1,W2,W3,W4,GH box
+    style IN fill:#f5f7f8,stroke:#9aa8b0,color:#10313f
+    style NB fill:#f5f7f8,stroke:#9aa8b0,color:#10313f
+    style WEB fill:#f5f7f8,stroke:#9aa8b0,color:#10313f
 ```
 
-Solid blue boxes exist today; dashed grey boxes are still to be built.
+The map is published at <https://wfrcanalytics.github.io/MAP-Environmental-Resiliency/>.
 
 ## How to run it
 
@@ -69,7 +82,7 @@ The notebooks run in order and each one only reads what the earlier ones wrote:
 |---|---|---|---|
 | `0_fetch.qmd` | Downloads every remote input in full and checks what we received | `data/remote/`, `data/raw/` | done |
 | `1_prepare.qmd` | Rebuilds the Community Focus Areas, prepares the 34 layers (filters, repairs, wetland simplification) and cuts projects into 0.125-mile scoring features | `data/temp/` | done |
-| `2_distance.qmd` | Measures the distance (feet, up to 1,000) from each scoring feature to each prepared layer | `data/temp/distances.parquet` | done |
+| `2_distance.qmd` | Measures the distance (feet, up to 5,280, one mile) from each scoring feature to each prepared layer | `data/temp/distances.parquet` | done |
 | `3_export.qmd` | Writes the compact files the web map reads | `web/public/data/` | done |
 
 ## Folders

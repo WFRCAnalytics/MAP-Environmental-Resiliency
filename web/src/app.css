@@ -696,11 +696,17 @@ button.plr:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
 .dchip.own:hover{color:var(--accent-text);filter:brightness(1.08)}
 .dchip:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
 
-.cdet{position:fixed;left:384px;top:70px;z-index:40;width:352px;max-height:calc(100vh - 86px);overflow-y:auto;background:var(--surface);border:1px solid var(--border);border-radius:14px;box-shadow:var(--shadow);display:flex;flex-direction:column}
+.cdet{position:fixed;left:384px;top:70px;z-index:40;width:352px;max-height:calc(100vh - 92px - var(--dock-h,134px));overflow:hidden;background:var(--surface);border:1px solid var(--border);border-radius:14px;box-shadow:var(--shadow);display:flex;flex-direction:column}
 .cd-h{flex:none;display:flex;align-items:center;gap:10px;padding:14px 12px 12px 14px;border-bottom:1px solid var(--grid)}
 .cd-h h3{margin:0;flex:1;font:700 16px/1.2 var(--f)}
 .cd-h .icon-btn{width:30px;height:30px;padding:0;background:transparent;border:0;color:var(--muted)}
 .cd-h .icon-btn:hover{background:var(--surface-2);color:var(--text)}
+/* under the title: scrolls as a whole, or only the layer list when .pinned (see CategoryDetail.svelte) */
+.cd-b{display:flex;flex-direction:column;min-height:0;overflow-y:auto}.cd-b>*{flex:none}
+.cdet.pinned .cd-b{overflow:hidden}
+.cdet.pinned .cd-lay{display:flex;flex-direction:column;flex:0 1 auto;min-height:0}
+.cdet.pinned .lnames{min-height:0;overflow-y:auto}
+.cdet.pinned .cd-reach{border-top:1px solid var(--grid)}
 .cd-sec{padding:12px 16px 4px}
 .cd-l{display:flex;align-items:center;gap:8px;margin-bottom:6px;font:600 14px var(--f)}
 .cd-s{margin-left:auto;font:400 12px var(--f);color:var(--muted)}
@@ -715,11 +721,14 @@ button.plr:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
 .cd-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-bottom:8px}
 .cd-row .cd-l{margin:0}
 .cd-lay{margin-top:6px;border-top:1px solid var(--grid);padding-top:10px}
-.cd-lh{display:flex;justify-content:space-between;align-items:baseline;gap:6px 10px;flex-wrap:wrap;margin-bottom:2px;font:600 12.5px var(--f);color:var(--muted)}
-.cd-bulk{font-weight:400}
-.cd-bulk button{all:unset;cursor:pointer;margin-left:6px;text-decoration:underline;text-underline-offset:2px}
-.cd-bulk button:hover{color:var(--text)}
-.cd-bulk button:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
+/* same three columns as a layer row (.lrow), and the same scrollbar gutter as the list, so everything lines up */
+.cd-lh{display:grid;grid-template-columns:minmax(0,1fr) 64px 34px;gap:8px;align-items:center;min-height:32px;border-bottom:1px solid var(--border);font:700 12px var(--f);color:var(--muted)}
+.cd-lh label{display:flex;gap:9px;align-items:center;cursor:pointer;min-width:0;color:var(--text)}
+.cd-lh input{flex:none;width:16px;height:16px;margin:0;accent-color:var(--accent)}
+.cd-lh .eye.sm{width:34px}.cd-lh .eye[aria-pressed=mixed]{color:var(--accent)}
+.cd-col{text-align:center}
+.cdet.pinned .cd-lh,.cdet.pinned .lnames{scrollbar-gutter:stable}.cdet.pinned .cd-lh{overflow:hidden}
+.cdet .lnames>li:first-child .lrow{border-top:0}
 .cdet .lnames{margin:0;padding:0;list-style:none;font-size:13.5px}
 .cd-reach{margin:0;padding:10px 16px 14px;font-size:13px;color:var(--muted)}
 .cd-reach b{color:var(--text)}
@@ -729,4 +738,9 @@ button.plr:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
 .dist.dim .dnum{color:var(--muted);background:var(--surface-2);border-color:var(--border)}
 .dist.dim .dmarks{opacity:.6}
 .cdet .dist:not(.dim) .dnum{border-color:var(--accent);color:var(--accent)}
+@media (max-width:1180px) and (min-width:861px){.cdet{left:312px}}
+/* shorter windows: tighter controls, so more layer rows fit above the class panel */
+@media (max-height:820px) and (min-width:861px){.cdet .cd-h{padding-top:9px;padding-bottom:8px}.cdet .cd-sec{padding-top:8px;padding-bottom:2px}.cdet .cd-l{margin-bottom:3px}.cdet .cd-lay{margin-top:4px;padding-top:7px}.cdet .cd-n:not(:has(button)){display:none}.cdet .cd-reach{padding:6px 16px 8px}}
 @media (max-width:860px){.cdet{left:8px;right:8px;top:auto;bottom:8px;width:auto;max-height:72vh;z-index:50}}
+/* tablet held upright: the sheet stays below the map and its class panel */
+@media (max-width:860px) and (min-width:601px) and (min-height:900px){.cdet{max-height:calc(42vh - 72px)}}

@@ -99,7 +99,7 @@
     map.addControl(new maplibregl.ScaleControl({ unit: 'imperial' }), 'bottom-left');
     // keep the corner controls just above the class panel, whatever its height
     const dock = el.parentElement!.querySelector('.dock')!;
-    const ro = new ResizeObserver(() => el.parentElement!.style.setProperty('--dock-h', dock.getBoundingClientRect().height + 'px'));
+    const ro = new ResizeObserver(() => document.documentElement.style.setProperty('--dock-h', dock.getBoundingClientRect().height + 'px'));
     ro.observe(dock);
 
     map.on('moveend', () => { const c = map.getCenter(); app.view = { center: [c.lng, c.lat], zoom: map.getZoom() }; });

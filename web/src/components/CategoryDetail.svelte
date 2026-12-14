@@ -14,6 +14,7 @@
   const st = $derived(code ? app.cat[code] : null);
   const reach = $derived(code ? (app.scores?.reach[code] ?? 0) * 100 : 0);
   const used = $derived(layers.filter((l) => app.counts[l]).length);
+  const onMap = $derived(layers.filter((l) => app.shown[l]).length);
 
   // Press on a checkbox or eye and drag down the list: every row it passes gets the same new state as the first one
   // (like painting cells). A plain click is the one-row case. Keyboard use (click with no pointer) toggles as usual.
@@ -39,12 +40,32 @@
   function up() { paint = null; painting = false; removeEventListener('pointermove', move); }
   const key = (e: MouseEvent, prop: 'counts' | 'shown', l: string) => { if (performance.now() - lastDown < 700) e.preventDefault(); else app[prop][l] = !app[prop][l]; };
   const setAll = (prop: 'counts' | 'shown', v: boolean) => layers.forEach((l) => (app[prop][l] = v));
+
+  // The card ends above the class panel. When that leaves room for a few layer rows, the controls stay put and only the list
+  // scrolls; in a shorter or narrow window everything under the title scrolls together.
+  const MIN_LIST = 130;   // px, about four layer rows
+  let card: HTMLElement | undefined = $state();
+  let pinned = $state(false);
+  $effect(() => {
+    if (!card) return;
+    void code;   // measure again when another category is opened
+    const q = (s: string) => card!.querySelector<HTMLElement>(s)!;
+    const fit = () => {
+      const fixed = [...card!.querySelectorAll<HTMLElement>('.cd-h, .cd-b > :not(.cd-lay), .cd-lh')].reduce((h, e) => h + e.offsetHeight, 0) + 24;
+      const room = parseFloat(getComputedStyle(card!).maxHeight) - fixed;
+      pinned = innerWidth > 860 && room >= Math.min(MIN_LIST, q('.lnames').scrollHeight);
+    };
+    const ro = new ResizeObserver(fit);
+    [card, document.querySelector('.dock')!, q('.cd-h'), ...card.querySelectorAll('.cd-b > *')].forEach((e) => ro.observe(e));
+    addEventListener('resize', fit);
+    return () => { ro.disconnect(); removeEventListener('resize', fit); };
+  });
 </script>
 
 <svelte:window onkeydown={(e) => { if (e.key === 'Escape' && app.detailCat && !app.methodsOpen && !app.maxoutOpen && !app.reportOpen && !app.segTableOpen) app.detailCat = null; }} />
 
 {#if c && st && code}
-  <section class="cdet" aria-label="{c.name} settings" style="--cc:{CAT_COL[code]}">
+  <section class="cdet" class:pinned bind:this={card} aria-label="{c.name} settings" style="--cc:{CAT_COL[code]}">
     <header class="cd-h"><CatIcon {code} size={32} /><h3>{c.name}</h3>
       <button class="icon-btn" aria-label="Close" onclick={() => (app.detailCat = null)}><Icon name="x" size={16} /></button></header>
     <div class="cd-b">
@@ -86,9 +107,19 @@
         </div>
       </div>
       <div class="cd-sec cd-lay">
-        <div class="cd-lh"><span>Layers ({used} of {layers.length} count)</span>
-          {#if layers.length > 1}<span class="cd-bulk">Count <button onclick={() => setAll('counts', true)}>all</button><button onclick={() => setAll('counts', false)}>none</button>
-            &nbsp; Map <button onclick={() => setAll('shown', true)}>all</button><button onclick={() => setAll('shown', false)}>none</button></span>{/if}</div>
+        <!-- the list's column header: it names each column and, above the checkboxes and the eyes, switches the whole column -->
+        <div class="cd-lh">
+          {#if layers.length > 1}
+            <label data-tip={used === layers.length ? 'Count none of these layers' : 'Count all of these layers'}>
+              <input type="checkbox" checked={used === layers.length} indeterminate={used > 0 && used < layers.length} onchange={() => setAll('counts', used < layers.length)} />
+              <span>{used === layers.length ? `All ${used} counted` : used ? `${used} of ${layers.length} counted` : 'None counted'}</span></label>
+          {:else}<span>Layer</span>{/if}
+          <span class="cd-col">In reach</span>
+          {#if layers.length > 1}
+            <button class="eye sm" aria-pressed={onMap === layers.length ? true : onMap ? 'mixed' : false} aria-label="Show all of these layers on the map"
+                    data-tip={onMap === layers.length ? 'Hide all from the map' : 'Show all on the map'} onclick={() => setAll('shown', onMap < layers.length)}><Icon name={onMap ? 'eye' : 'eye-off'} size={16} /></button>
+          {:else}<span class="cd-col">Map</span>{/if}
+        </div>
         <ul class="lnames" class:painting bind:this={list}>
           {#each layers as l}
             {@const sh = app.layerShare[l] ?? 0}

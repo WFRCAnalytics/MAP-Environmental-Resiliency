@@ -452,6 +452,7 @@ input.wval:focus-visible{outline:2px solid var(--focus);outline-offset:1px;backg
 .pj-ctl .rk .rep{gap:6px;padding:0 10px;height:30px;font-size:13px}
 dialog.report{width:min(1180px,calc(100vw - 32px));max-height:calc(100vh - 48px);padding:0;display:none;flex-direction:column}
 dialog.report[open]{display:flex}
+dialog.report.wide{width:min(1440px,calc(100vw - 32px))}
 dialog.report .dh2{align-items:flex-start;gap:16px}
 dialog.report .rep-sub{margin:4px 0 0;max-width:720px;font:400 13px/1.45 var(--f);color:var(--muted)}
 dialog.report .rep-act{display:flex;gap:6px;flex:none}
@@ -460,13 +461,18 @@ dialog.report .rep-act .btn-ghost{gap:6px;padding:0 10px;height:32px;font-size:1
 .rep-wrap table{border-collapse:separate;border-spacing:0;width:max-content;min-width:100%;font:400 13px/1.35 var(--f);color:var(--text)}
 .rep-wrap th,.rep-wrap td{padding:7px 10px;border-bottom:1px solid var(--grid);text-align:left;vertical-align:middle}
 .rep-wrap thead th{position:sticky;top:0;z-index:2;background:var(--surface);font-weight:700;vertical-align:bottom;border-bottom:1px solid var(--border)}
-.rep-wrap th.cat{min-width:96px;max-width:130px;white-space:normal}
-.rep-wrap th.cat i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
+/* category columns: one fixed width, the icons in one row with the short name under each, numbers centered below */
+.rep-wrap thead th.cat{width:92px;min-width:92px;max-width:92px;padding:9px 2px 8px;text-align:center;vertical-align:top;white-space:normal;font-size:12px;line-height:1.25}
+.rep-wrap th.cat span:last-child{display:block;margin-top:5px}
+.rep-wrap .c{text-align:center;font-variant-numeric:tabular-nums;padding-left:4px;padding-right:4px}
+/* the column that names the row stays in view when the table scrolls sideways */
+.rep-wrap .stick{position:sticky;left:0;z-index:1;background:var(--surface)}
+.rep-wrap thead th.stick{z-index:3}
 .rep-wrap .n{text-align:right;font-variant-numeric:tabular-nums}
 .rep-wrap .r{text-align:right;color:var(--muted);width:44px}
 .rep-wrap .nm{min-width:260px;max-width:360px;font-weight:600}
 .rep-wrap .set td{background:var(--surface-2);color:var(--muted);font-size:12px;padding:4px 10px}
-.rep-wrap td.z{color:var(--muted);opacity:.5}
+.rep-wrap td.z{color:color-mix(in srgb,var(--muted) 55%,transparent)}
 .rep-wrap tbody tr:hover td{background:var(--surface-2)}
 
 dialog.report{max-width:none}
@@ -477,7 +483,7 @@ dialog.report .rep-sub{color:rgb(255 255 255 / 78%)}
 /* blur the page behind dialogs; the segment table's clickable rows */
 dialog::backdrop{backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px)}
 .rep-wrap tr.pick{cursor:pointer}
-.rep-wrap tr.pick.sel td{background:color-mix(in srgb,var(--accent) 12%,transparent)}
+.rep-wrap tr.pick.sel td{background:color-mix(in srgb,var(--accent) 12%,var(--surface))}
 .rep-wrap .rowbtn{all:unset;cursor:pointer;font-weight:700;border-radius:4px}
 .rep-wrap .rowbtn:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .rep-wrap .cls{display:inline-block;min-width:54px;padding:2px 8px;border-radius:6px;font-weight:700;text-align:right;box-shadow:0 0 0 1px var(--border)}

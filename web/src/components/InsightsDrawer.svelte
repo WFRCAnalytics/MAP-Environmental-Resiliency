@@ -51,7 +51,7 @@
   <div class="dr-body">
     <section>
       <h3>What the search distance does</h3>
-      <p class="sub">Counted miles that are {RANK_OPTS[app.rankBin].toLowerCase()}, with every category at the same distance and the other settings as they are. Where the line climbs fast, a small change of distance moves many projects.</p>
+      <p class="sub">Counted miles that are {RANK_OPTS[app.rankBin].toLowerCase()} on the 2023 cut-offs, with every category at the same distance and the other settings as they are. Where the line climbs fast, a small change of distance moves many projects.{#if app.classView !== 'cutoffs'} This chart stays on the 2023 cut-offs, because the classes of the other views move with the scores.{/if}</p>
       {#if sens && here}
         <svg viewBox="0 0 {W} {H}" role="img" aria-label="Counted miles against search distance" class:stale>
           <line x1={L} y1={H - B} x2={W - R} y2={H - B} class="ax" /><line x1={L} y1={T} x2={L} y2={H - B} class="ax" />
@@ -61,7 +61,7 @@
           <text x={L - 6} y={T + 4} text-anchor="end">{Math.round(maxMi)}</text><text x={L - 6} y={H - B} text-anchor="end">0</text>
           {#each TICKS as [v, t]}{#if v <= d.config.cap_ft}<text x={X(v)} y={H - 8} text-anchor={v === 0 ? 'start' : v === d.config.cap_ft ? 'end' : 'middle'}>{t}</text>{/if}{/each}
         </svg>
-        <p class="read"><b>{here.mi.toFixed(1)} mi</b> in {here.n.toLocaleString()} projects at {app.buffer.toLocaleString()} ft.</p>
+        <p class="read"><b>{here.mi.toFixed(1)} mi</b> in {here.n.toLocaleString()} projects at {app.buffer.toLocaleString()} ft, on the 2023 cut-offs.</p>
       {:else}<p class="note">Measuring every search distance…</p>{/if}
     </section>
     <section>

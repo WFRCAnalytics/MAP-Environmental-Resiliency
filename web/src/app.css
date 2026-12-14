@@ -527,8 +527,7 @@ dialog::backdrop{backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px)}
 .selx-list{position:fixed;z-index:60;margin:0;padding:5px;list-style:none;background:var(--surface);border:1px solid var(--border);border-radius:12px;box-shadow:var(--shadow);max-height:min(320px,60vh);overflow:auto}
 .selx-list li{display:flex;align-items:center;justify-content:space-between;gap:10px;height:36px;padding:0 10px;border-radius:8px;cursor:pointer;font:600 14px var(--f);color:var(--text)}
 .selx-list li.act{background:var(--surface-2)}
-.selx-list li[aria-selected=true]{color:var(--accent)}
-.selx-list li[aria-selected=true] svg{color:var(--accent)}
+.selx-list li[aria-selected=true]{color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent)}
 @media (prefers-reduced-motion:reduce){.selx-btn svg{transition:none}}
 
 /* Search distance: number box and slider on one line, mile marks under the slider */
@@ -574,10 +573,11 @@ dialog::backdrop{backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px)}
 .nearl li b{font-weight:700;white-space:nowrap}
 .dnote2{margin:6px 0 0;color:var(--muted);font-size:12.5px;line-height:1.4}
 
-.dock-top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.dock-top{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:2px 9px 0;margin-bottom:8px}
 .dock-top .lede{margin:0;flex:1;min-width:0}
-.dock-top .seg{flex:none;width:auto}
-.dock-top .seg button{flex:none}
+.dock-top .view{flex:none;width:142px}.dock-top .view .selx-btn{height:32px;font-size:13px}
+
+
 
 /* ranking stability badge and button */
 #rank .stb{display:inline-block;margin-left:6px;font:700 12px/1 var(--f);padding:3px 7px;border-radius:99px;background:var(--surface-2);color:var(--muted);cursor:help}

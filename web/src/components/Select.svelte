@@ -48,7 +48,7 @@
       {#each options as o, i}
         <!-- svelte-ignore a11y_click_events_have_key_events -->
         <li id="{id}-o{i}" role="option" aria-selected={i === value} class:act={i === active} onmouseenter={() => (active = i)} onclick={() => choose(i)}>
-          <span>{@render text(o)}</span>{#if i === value}<Icon name="check" size={15} />{/if}
+          <span>{@render text(o)}</span>
         </li>
       {/each}
     </ul>

@@ -1,3 +1,4 @@
+import type { ClassView } from './constants';
 import { computeScores } from './scoring';
 import { RAMP, FT_PER_MILE, TOPN } from './constants';
 import type { CatSetting, Data, Probe } from './types';
@@ -21,8 +22,8 @@ export class App {
   shown = $state<Record<string, boolean>>({});      // layer drawn on the map
   opacity = $state<Record<string, number>>({});
   hiddenBins = $state<Record<number, boolean>>({});
-  /** class cut-offs: the hotspot view (rank of the piece, the default) or the 2023 ones (percent of the highest piece) */
-  classView = $state<'cutoffs' | 'hotspot'>('hotspot');
+  /** how the scores are cut into classes (see VIEW_NAMES); hotspots is the default */
+  classView = $state<ClassView>('hotspot');
 
   // projects panel
   mode = $state('All');
@@ -197,11 +198,12 @@ export class App {
   }
 
   // ---- sensitivity: counted miles in the chosen classes at every search distance, other settings as they are ----
+  // Always on the 2023 cut-offs: the classes of the other views move with the scores, so they would hide what the distance does.
   sens = $state.raw<null | { sig: string; ft: number[]; mi: number[]; projects: number[] }>(null);
   get sensSig() {
     const c: Record<string, [number, number]> = {};
     for (const k in this.cat) c[k] = [this.cat[k].weight, this.cat[k].maxout];
-    return JSON.stringify([c, this.counts, this.mode, this.rankBin, this.classView, this.rankBy]);
+    return JSON.stringify([c, this.counts, this.mode, this.rankBin, this.rankBy]);
   }
   sensOk = $derived(!!this.sens && this.sens.sig === this.sensSig);
   async computeSensitivity() {
@@ -211,7 +213,7 @@ export class App {
     for (let b = 0; b <= d.config.cap_ft; b += step) {
       const cat: Record<string, CatSetting> = {};
       for (const c of d.categories) cat[c.category] = { ...this.cat[c.category], buffer: b };
-      const sc = computeScores(d, cat, this.counts, this.classView);
+      const sc = computeScores(d, cat, this.counts, 'cutoffs');
       const cum = new Float64Array(np); let tot = 0;
       for (let i = 0; i < d.seg.n; i++) {
         if (sc.bin[i] > this.rankBin) continue;

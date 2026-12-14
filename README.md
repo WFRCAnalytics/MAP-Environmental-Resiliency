@@ -66,7 +66,7 @@ flowchart TB
 Published from the `dev` branch: https://wfrcanalytics.github.io/MAP-Environmental-Resiliency/
 
 - **Score settings (left):** drag a category's bar to set its weight. Set one search distance for all categories (up to one mile) or give a category its own, and choose its max out and layers.
-- **Map (middle):** project pieces colored by class (hotspots by rank, or the 2023 cut-offs), any of the 34 layers with its own opacity, and attributes on click. The buttons at the top right zoom, show all projects and pick the basemap (OpenFreeMap, UGRC, Esri Topo or none).
+- **Map (middle):** project pieces colored by class (hotspots, natural breaks, equal interval, equal count or the 2023 cut-offs), any of the 34 layers with its own opacity, and attributes on click. The buttons at the top right zoom, show all projects and pick the basemap (OpenFreeMap, UGRC, Esri Topo or none).
 - **Projects (right):** ranked by miles or percent of length in the chosen classes, with a project detail, a segment table and the full category report.
 - **Header:** project search, Insights (distance, stability and cost charts), Methods, export (map as SVG or PNG; results as CSV or GeoJSON), light or dark theme.
 

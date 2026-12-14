@@ -1,7 +1,7 @@
 <script lang="ts">
   import { app } from '../lib/app.svelte';
   import { reportTable, exportReportCsv, copyReport } from '../lib/exporters';
-  import { CAT_COL, MODE_SHORT, TOPN_LABELS } from '../lib/constants';
+  import { CAT_COL, MODE_SHORT, TOPN_LABELS, VIEW_NAMES } from '../lib/constants';
   import Select from './Select.svelte';
   import { money } from '../lib/format';
   import Icon from './Icon.svelte';
@@ -18,7 +18,7 @@
 <dialog class="report" bind:this={dlg} onclose={() => (app.reportOpen = false)} aria-labelledby="rep-h">
   <div class="dh2">
     <div><h2 id="rep-h">Projects and the miles near each category</h2>
-      <p class="rep-sub">{t?.rows.length.toLocaleString() ?? 0} of {app.ranking.count.toLocaleString()} {app.mode === 'All' ? '' : (MODE_SHORT[app.mode] ?? app.mode).toLowerCase() + ' '}projects, ranked by {app.rankBy === 'length' ? 'miles' : 'percent'} in the classes you chose. Each number is the counted miles of the project that have a checked layer of that category within its search distance.</p></div>
+      <p class="rep-sub">{t?.rows.length.toLocaleString() ?? 0} of {app.ranking.count.toLocaleString()} {app.mode === 'All' ? '' : (MODE_SHORT[app.mode] ?? app.mode).toLowerCase() + ' '}projects, ranked by {app.rankBy === 'length' ? 'miles' : 'percent'} in the classes you chose ({VIEW_NAMES[app.classView]} view). Each number is the counted miles of the project that have a checked layer of that category within its search distance.</p></div>
     <div class="rep-act">
       <div class="rep-n"><label for="repn">Show</label><Select id="repn" options={TOPN_LABELS} bind:value={app.reportN} label="How many projects the report lists" /></div>
       <button class="btn-ghost" onclick={copyReport}><Icon name="copy" size={16} /><span>Copy table</span></button>

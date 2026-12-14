@@ -1,5 +1,5 @@
 import type { Map as MlMap } from 'maplibre-gl';
-import { BASEMAPS, BIN_NAMES, WIDTH_BY_CLASS, CAT_COL, FT_PER_MILE, MODE_SHORT, TOPN } from './constants';
+import { BASEMAPS, BIN_NAMES, WIDTH_BY_CLASS, CAT_COL, FT_PER_MILE, MODE_SHORT, TOPN, VIEW_NAMES, RANK_OPTS } from './constants';
 import logoUrl from '../assets/wfrc-white.png';
 import { app } from './app.svelte';
 import { pieceCatScores } from './scoring';
@@ -19,11 +19,11 @@ const css = (n: string) => getComputedStyle(document.documentElement).getPropert
 /** The scored pieces: score, class, layers counted per category and the names of the layers within distance. */
 export function exportPiecesCsv() {
   const d = app.data!, sc = app.scores!;
-  const head = ['seg_id', 'plan_id', 'project', 'mode', 'county', 'geometry_length_ft', 'score_percent', 'class', ...d.categories.map((c) => c.name + ' (layers counted)'), 'layers_within_distance'];
+  const head = ['seg_id', 'plan_id', 'project', 'mode', 'county', 'geometry_length_ft', 'score_percent', 'class', 'class_view', ...d.categories.map((c) => c.name + ' (layers counted)'), 'layers_within_distance'];
   const rows = [head.map(csvCell).join(',')];
   for (let i = 0; i < d.seg.n; i++) {
     const pr = d.projects[d.seg.plan[i]];
-    const row: unknown[] = [d.seg.id[i], pr.id, pr.name, pr.mode, pr.county, d.seg.kind[i] ? '' : Math.round(d.seg.geo[i]), Math.round(sc.share[i] * 1000) / 10, BIN_NAMES[sc.bin[i]]];
+    const row: unknown[] = [d.seg.id[i], pr.id, pr.name, pr.mode, pr.county, d.seg.kind[i] ? '' : Math.round(d.seg.geo[i]), Math.round(sc.share[i] * 1000) / 10, BIN_NAMES[sc.bin[i]], VIEW_NAMES[app.classView]];
     const names: string[] = [];
     for (const c of d.categories) {
       const st = app.cat[c.category]; let h = 0;
@@ -55,7 +55,7 @@ export async function exportPiecesGeoJson() {
     if (i === undefined) continue;
     const pr = d.projects[d.seg.plan[i]];
     const props: Record<string, unknown> = { seg_id: d.seg.id[i], plan_id: pr.id, project: pr.name, mode: pr.mode, county: pr.county,
-      length_ft: d.seg.kind[i] ? null : Math.round(d.seg.geo[i]), score_pct: Math.round(sc.share[i] * 1000) / 10, class: BIN_NAMES[sc.bin[i]], class_no: sc.bin[i] + 1 };
+      length_ft: d.seg.kind[i] ? null : Math.round(d.seg.geo[i]), score_pct: Math.round(sc.share[i] * 1000) / 10, class: BIN_NAMES[sc.bin[i]], class_no: sc.bin[i] + 1, class_view: VIEW_NAMES[app.classView] };
     const cs = pieceCatScores(d, app.cat, app.counts, i);
     d.categories.forEach((c, k) => { props['cat_' + c.category] = Math.round(cs[k] * 100) / 100; });
     feats.push({ type: 'Feature', properties: props, geometry: f.geometry });
@@ -72,6 +72,7 @@ export function reportTable() {
   const d = app.data!, nc = d.categories.length, mi = (ft: number) => Math.round((ft / FT_PER_MILE) * 1000) / 1000;
   const head = ['Rank', 'Plan ID', 'Project', 'From', 'To', 'Mode', 'County', 'Cost ($)', 'Counted miles', ...d.categories.map((c) => c.name)];
   const settings = [
+    ['', '', '', '', '', '', '', '', 'Classes', `${VIEW_NAMES[app.classView]}, counted: ${RANK_OPTS[app.rankBin]}`, ...d.categories.slice(1).map(() => '')],
     ['', '', '', '', '', '', '', '', 'Weight', ...d.categories.map((c) => String(app.cat[c.category].weight))],
     ['', '', '', '', '', '', '', '', 'Search distance (ft)', ...d.categories.map((c) => String(app.cat[c.category].buffer))],
     ['', '', '', '', '', '', '', '', 'Max out', ...d.categories.map((c) => String(app.cat[c.category].maxout))],
@@ -122,10 +123,10 @@ export async function copySegments(p: number) {
 /** One row per project with the miles in each class. */
 export function exportProjectsCsv() {
   const d = app.data!;
-  const head = ['plan_id', 'project', 'mode', 'county', 'miles_total', 'miles_counted', ...BIN_NAMES.map((n) => 'miles_' + n.toLowerCase().replace(/[- ]/g, '_'))];
+  const head = ['plan_id', 'project', 'mode', 'county', 'miles_total', 'miles_counted', ...BIN_NAMES.map((n) => 'miles_' + n.toLowerCase().replace(/[- ]/g, '_')), 'class_view'];
   const rows = [head.join(',')];
   d.projects.forEach((p, k) => {
-    rows.push([p.id, p.name, p.mode, p.county, p.miles, p.miles ? Math.round((Array.from({ length: 6 }, (_, b) => app.projBin[k * 6 + b]).reduce((x, y) => x + y, 0) / FT_PER_MILE) * 1000) / 1000 : '', ...BIN_NAMES.map((_, b) => (p.miles ? Math.round((app.projBin[k * 6 + b] / FT_PER_MILE) * 1000) / 1000 : ''))].map(csvCell).join(','));
+    rows.push([p.id, p.name, p.mode, p.county, p.miles, p.miles ? Math.round((Array.from({ length: 6 }, (_, b) => app.projBin[k * 6 + b]).reduce((x, y) => x + y, 0) / FT_PER_MILE) * 1000) / 1000 : '', ...BIN_NAMES.map((_, b) => (p.miles ? Math.round((app.projBin[k * 6 + b] / FT_PER_MILE) * 1000) / 1000 : '')), VIEW_NAMES[app.classView]].map(csvCell).join(','));
   });
   download('rtp-2027-project-summary.csv', '\ufeff' + rows.join('\r\n'), 'text/csv');
   toast(`Saved ${d.projects.length.toLocaleString()} projects as CSV`);
@@ -250,6 +251,7 @@ async function buildSvg(map: MlMap): Promise<{ svg: string; W: number; H: number
   const fy = HEAD + H;
   o += `<line x1="0" x2="${W}" y1="${fy + .5}" y2="${fy + .5}" stroke="${hair}"/>`;
   o += `<text x="18" y="${fy + 30}" font-size="14" font-weight="800" fill="${ink}">${top.toFixed(1)} of ${Math.round(mi(total)).toLocaleString('en-US')} miles of project lines score medium-high or higher</text>`;
+  o += `<text x="${W - 18}" y="${fy + 30}" font-size="12" text-anchor="end" fill="${muted}">Classes: ${VIEW_NAMES[app.classView]}</text>`;
   // one stacked bar shows the share of every class at a glance, the columns below give the numbers
   const bw = W - 36;
   o += `<clipPath id="barclip"><rect x="18" y="${fy + 42}" width="${bw}" height="10" rx="5"/></clipPath><g clip-path="url(#barclip)"><rect x="18" y="${fy + 42}" width="${bw}" height="10" fill="${hair}"/>`;

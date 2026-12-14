@@ -1,5 +1,8 @@
 export const BIN_NAMES = ['Highest', 'High', 'Medium-high', 'Medium', 'Low', 'No impact'];
 export const BIN_RANGES = ['95% or more of the highest piece score', '85% to 95%', '60% to 85%', '30% to 60%', '1% to 30%', 'Under 1%'];
+/** The ways of cutting the scores into classes, in menu order. The names are written in the menu and in every export with class labels or miles. */
+export const VIEW_NAMES = { hotspot: 'Hotspots', natural: 'Natural breaks', 'equal-interval': 'Equal interval', 'equal-count': 'Equal count', cutoffs: '2023 cut-offs' } as const;
+export type ClassView = keyof typeof VIEW_NAMES;
 /** The hotspot view (the default) cuts the classes by rank instead: the top 1, next 4, next 10, next 25 percent of the pieces that score above zero. */
 export const HOT_CUTS = [0.01, 0.05, 0.15, 0.4];
 export const HOT_RANGES = ['Top 1% of scored pieces', 'Next 4%', 'Next 10%', 'Next 25%', 'The rest of the scored pieces', 'No counted layer in reach'];
